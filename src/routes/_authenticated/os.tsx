@@ -1,3 +1,4 @@
+import { IntakeReview } from "@/components/intake-review";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -614,6 +615,7 @@ function OS() {
 
   return (
     <>
+      <IntakeReview />
       <PageHeader
         title="Ordens de Serviço"
         description="Acompanhe as OS desde a entrada até a entrega"

@@ -7,18 +7,21 @@ import { Label } from "@/components/ui/label";
 import { Card,CardContent,CardHeader,CardTitle,CardDescription } from "@/components/ui/card";
 import { DentalMark } from "@/components/dental-mark";
 import { toast } from "sonner";
+import { EmployeePortal } from "@/components/employee-portal";
+import { DevPortal } from "@/components/dev-portal";
 
 const titles = {admin:"Administração",employee:"Portal do funcionário",dev:"DEV Center"};
 export function AccessGateway({mode}:{mode:AccessRole}) {
   const [busy,setBusy]=useState(false), [email,setEmail]=useState(""), [password,setPassword]=useState(""), [name,setName]=useState(""), [confirm,setConfirm]=useState("");
   const [signup,setSignup]=useState(false), [access,setAccess]=useState<AccessState|null>(null), [signed,setSigned]=useState(false), [checking,setChecking]=useState(true);
   const [issue,setIssue]=useState("");
+  const [userId,setUserId]=useState("");
   async function check(){
     setChecking(true); setIssue(""); setAccess(null);
     try{
       const {data:{session},error}=await supabase.auth.getSession();
       if(error) throw error;
-      setSigned(!!session);
+      setSigned(!!session); setUserId(session?.user.id??"");
       if(!session) return;
       const a=await readAccess(session.user.id);
       setAccess(a);
@@ -45,6 +48,7 @@ export function AccessGateway({mode}:{mode:AccessRole}) {
     finally{setBusy(false);}
   }
   async function leave(){const {error}=await supabase.auth.signOut();if(error){toast.error(error.message);return;}window.location.replace(mode==="admin"?"/login":mode==="employee"?"/funcionarios":"/dev");}
+  if(!checking&&!issue&&signed&&access?.role===mode&&access.status==="approved"&&userId&&mode!=="admin")return <div className={mode==="dev"?"dark min-h-screen bg-background text-foreground p-4 md:p-8":"min-h-screen bg-background p-4 md:p-8"}><div className="mx-auto max-w-6xl space-y-5"><header className="flex items-center justify-between"><div><h1 className="text-2xl font-bold">{titles[mode]}</h1><p className="text-sm text-muted-foreground">LABPRO 2</p></div><Button variant="outline" onClick={()=>void leave()}>Sair</Button></header>{mode==="dev"?<DevPortal userId={userId}/>:<EmployeePortal userId={userId}/>}</div></div>;
   return <div className="flex min-h-screen items-center justify-center bg-background p-5">
     <Card className="w-full max-w-md">
       <CardHeader><div className="mb-3 flex items-center gap-3"><DentalMark className="h-12 w-12"/><div className="font-bold">LabProt · LABPRO 2</div></div><CardTitle>{titles[mode]}</CardTitle><CardDescription>{mode==="dev"?"Acesso técnico exclusivo":mode==="admin"?"Acesso exclusivo da administração":"Solicite acesso ou entre na sua conta."}</CardDescription></CardHeader>
