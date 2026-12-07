@@ -83,45 +83,16 @@ export const listUsers = createServerFn({ method: "GET" })
     });
   });
 
-/** Ativar/desativar usuário (banir login) — admin only */
-export const setUserActive = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d: { targetUserId: string; active: boolean }) => d)
-  .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
-    await assertAdmin(supabase, userId);
-    await assertManageable(supabase,data.targetUserId);
-    if (data.targetUserId === userId)
-      throw new Error("Você não pode desativar a si mesmo");
-
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-
-    await supabaseAdmin.from("profiles").update({ active: data.active }).eq("id", data.targetUserId);
-
-    // bane no auth para impedir login enquanto desativado; reativa zerando ban
-    await supabaseAdmin.auth.admin.updateUserById(data.targetUserId, {
-      ban_duration: data.active ? "none" : "876000h", // ~100 anos
-    });
-    if (!data.active) {
-      await supabaseAdmin.auth.admin.signOut(data.targetUserId, "global");
-    }
-    return { ok: true };
-  });
-
-/** Forçar logout (revoga todas as sessões) — admin only */
-export const forceSignOut = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d: { targetUserId: string }) => d)
-  .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
-    await assertAdmin(supabase, userId);
-    await assertManageable(supabase,data.targetUserId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error } = await supabaseAdmin.auth.admin.signOut(data.targetUserId, "global");
-    if (error) throw new Error(error.message);
-    return { ok: true };
-  });
-
+/** Legacy controls are intentionally disabled. Employee approvals/suspension use
+ * the atomic review RPC; legacy signOut requires a JWT, not a user UUID. */
+export const setUserActive=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator((d:{targetUserId:string;active:boolean})=>d).handler(async({context})=>{
+ await assertAdmin(context.supabase,context.userId);
+ throw new Error("Use a revisão de acesso. Controle de administradores em validação.");
+});
+export const forceSignOut=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator((d:{targetUserId:string})=>d).handler(async({context})=>{
+ await assertAdmin(context.supabase,context.userId);
+ throw new Error("Revogação remota de sessão em validação.");
+});
 /** Listar histórico de logins (admin: todos; user: só os seus) */
 export const listLoginEvents = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])

@@ -54,6 +54,19 @@ AS $$ SELECT EXISTS(
 REVOKE ALL ON FUNCTION labpro_security.is_admin() FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION labpro_security.is_admin() TO authenticated;
 
+-- Legacy profile and login-event reads must never reveal the DEV identity.
+CREATE FUNCTION labpro_security.is_non_dev(target uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=''
+AS $ SELECT auth.uid() IS NOT NULL AND EXISTS(SELECT 1 FROM public.labpro_access a WHERE a.user_id=target AND a.access_role<>'dev') $;
+REVOKE ALL ON FUNCTION labpro_security.is_non_dev(uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION labpro_security.is_non_dev(uuid) TO authenticated;
+CREATE POLICY labpro_profile_read_gate ON public.profiles AS RESTRICTIVE FOR SELECT TO authenticated
+USING (id=auth.uid() OR (labpro_security.is_admin() AND labpro_security.is_non_dev(id)));
+CREATE POLICY labpro_login_read_gate ON public.login_events AS RESTRICTIVE FOR SELECT TO authenticated
+USING (user_id=auth.uid() OR (labpro_security.is_admin() AND labpro_security.is_non_dev(user_id)));
+CREATE POLICY labpro_roles_read_gate ON public.user_roles AS RESTRICTIVE FOR SELECT TO authenticated
+USING (user_id=auth.uid() OR (labpro_security.is_admin() AND labpro_security.is_non_dev(user_id)));
+
 CREATE POLICY labpro_access_own_read ON public.labpro_access FOR SELECT TO authenticated
 USING (user_id=(SELECT auth.uid()));
 CREATE POLICY labpro_access_admin_read ON public.labpro_access FOR SELECT TO authenticated
@@ -63,6 +76,8 @@ USING ((SELECT labpro_security.is_admin()) AND access_role<>'dev');
 -- definitions in the catalog/backup, but disable their execution.
 ALTER TABLE public.profiles DISABLE TRIGGER apply_ciciane_admin_profile_defaults_trigger;
 ALTER TABLE public.profiles DISABLE TRIGGER ensure_ciciane_admin_role_trigger;
+REVOKE EXECUTE ON FUNCTION public.apply_ciciane_admin_profile_defaults() FROM PUBLIC,anon,authenticated;
+REVOKE EXECUTE ON FUNCTION public.ensure_ciciane_admin_role() FROM PUBLIC,anon,authenticated;
 REVOKE EXECUTE ON FUNCTION public.is_ciciane_admin_user(uuid) FROM PUBLIC,anon,authenticated;
 REVOKE EXECUTE ON FUNCTION public.bootstrap_city(text,text) FROM PUBLIC,anon,authenticated;
 REVOKE EXECUTE ON FUNCTION public.set_my_city(uuid) FROM PUBLIC,anon,authenticated;
@@ -117,7 +132,16 @@ END $$;
 
 -- Sensitive profile changes must come from trusted server functions.
 REVOKE INSERT,UPDATE,DELETE ON public.profiles FROM anon,authenticated;
-REVOKE INSERT,UPDATE,DELETE ON public.user_roles FROM anon,authenticated;
+REVOKE INSERT,UPDATE,DELETE ON public.user_roles FROM PUBLIC,anon,authenticated;
+REVOKE INSERT,UPDATE,DELETE ON public.profiles FROM PUBLIC;
+-- Remove explicit column grants too, if present, not just table-level grants.
+DO $
+DECLARE c record;
+BEGIN
+ FOR c IN SELECT table_name,column_name FROM information_schema.columns WHERE table_schema='public' AND table_name IN ('profiles','user_roles') LOOP
+  EXECUTE format('REVOKE INSERT (%I), UPDATE (%I) ON public.%I FROM PUBLIC,anon,authenticated',c.column_name,c.column_name,c.table_name);
+ END LOOP;
+END $;
 -- This summary RPC is SECURITY DEFINER: restrict by admin gate in its
 -- existing body (both is_admin and get_user_city_id now deny non-admins).
 REVOKE EXECUTE ON FUNCTION public.get_city_values_summary() FROM PUBLIC,anon;

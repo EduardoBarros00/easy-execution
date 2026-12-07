@@ -3,7 +3,6 @@ import { useAuth } from "@/hooks/use-auth";
 import { SupportChat } from "@/components/support-chat";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Moon, Sun, LogOut, Activity } from "lucide-react";
-import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useTheme } from "@/hooks/use-theme";
@@ -13,11 +12,10 @@ import { toast } from "sonner";
 export function AppHeader({ title }: { title?: string }) {
   const { dark, toggle } = useTheme();
   const { user }=useAuth(); const [support,setSupport]=useState(false);
-  const navigate = useNavigate();
   const signOut = async () => {
-    await supabase.auth.signOut();
-    toast.success("Sessão encerrada");
-    navigate({ to: "/login" });
+    const {error}=await supabase.auth.signOut();
+    if(error){toast.error(error.message);return;}
+    window.location.replace("/login");
   };
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border/65 bg-background/82 px-3 backdrop-blur-xl md:px-6">

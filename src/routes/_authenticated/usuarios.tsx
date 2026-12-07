@@ -6,7 +6,6 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Switch } from "@/components/ui/switch";
 import {
   Table,
   TableBody,
@@ -21,13 +20,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2, LogOut, Globe } from "lucide-react";
+import { Loader2, Globe } from "lucide-react";
 import { toast } from "sonner";
 import { AccessReview } from "@/components/access-review";
 import {
   listUsers,
-  setUserActive,
-  forceSignOut,
   listLoginEvents,
 } from "@/lib/admin-users.functions";
 
@@ -44,8 +41,6 @@ function fmtDate(s: string | null) {
 function UsuariosPage() {
   const qc = useQueryClient();
   const fnList = useServerFn(listUsers);
-  const fnToggle = useServerFn(setUserActive);
-  const fnLogout = useServerFn(forceSignOut);
   const fnEvents = useServerFn(listLoginEvents);
 
   const [historyUser, setHistoryUser] = useState<{ id: string; name: string } | null>(null);
@@ -62,21 +57,7 @@ function UsuariosPage() {
     enabled: !!historyUser,
   });
 
-  const toggleActive = useMutation({
-    mutationFn: (v: { targetUserId: string; active: boolean }) =>
-      fnToggle({ data: v }),
-    onSuccess: () => {
-      toast.success("Usuário atualizado");
-      qc.invalidateQueries({ queryKey: ["admin-users"] });
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
 
-  const forceLogout = useMutation({
-    mutationFn: (targetUserId: string) => fnLogout({ data: { targetUserId } }),
-    onSuccess: () => toast.success("Sessões revogadas"),
-    onError: (e: Error) => toast.error(e.message),
-  });
 
 
   if (error) {
@@ -96,7 +77,7 @@ function UsuariosPage() {
     <div className="space-y-4 p-4 md:p-6">
       <PageHeader
         title="Usuários & Sessões"
-        description="Ative/desative usuários, veja IP e dispositivo do último login e force logout remoto."
+        description="Revise solicitações e consulte o histórico de login. Controles legados de administradores e revogação remota aguardam validação."
       />
 
       <AccessReview />
@@ -145,12 +126,7 @@ function UsuariosPage() {
                         )}
                       </TableCell>
                       <TableCell className="text-center">
-                        <Switch
-                          checked={u.active}
-                          onCheckedChange={(v) =>
-                            toggleActive.mutate({ targetUserId: u.id, active: v })
-                          }
-                        />
+                        <Badge variant="secondary">{u.active ? "Ativo" : "Inativo"}</Badge>
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1">
@@ -162,14 +138,7 @@ function UsuariosPage() {
                           >
                             <Globe className="h-4 w-4" />
                           </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            title="Forçar logout"
-                            onClick={() => forceLogout.mutate(u.id)}
-                          >
-                            <LogOut className="h-4 w-4" />
-                          </Button>
+                          
                           
                         </div>
                       </TableCell>
