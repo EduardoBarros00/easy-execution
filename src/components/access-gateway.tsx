@@ -13,7 +13,7 @@ import { toast } from "sonner";
 import { EmployeePortal } from "@/components/employee-portal";
 import { DevPortal } from "@/components/dev-portal";
 
-const titles = {admin:"Administração",employee:"Portal do funcionário",dev:"DEV Center"};
+const titles = {admin:"Administração",employee:"Portal do funcionário",dev:"DEV / Owner Center"};
 export function AccessGateway({mode}:{mode:AccessRole}) {
   const [busy,setBusy]=useState(false), [email,setEmail]=useState(""), [password,setPassword]=useState(""), [name,setName]=useState(""), [confirm,setConfirm]=useState("");
   const [signup,setSignup]=useState(false), [access,setAccess]=useState<AccessState|null>(null), [signed,setSigned]=useState(false), [checking,setChecking]=useState(true);
@@ -39,7 +39,7 @@ export function AccessGateway({mode}:{mode:AccessRole}) {
       const a=await readAccess(session.user.id);
       if(version!==requestVersion.current)return;
       setAccess(a);setIssue("");
-      if(a.role===mode&&a.status==="approved"&&mode==="admin")window.location.replace("/dashboard");
+      if(a.status==="approved"&&mode==="admin"){if(a.role==="admin")window.location.replace("/dashboard");else if(a.role==="dev")window.location.replace("/dev");}
     }catch(e){
       if(version===requestVersion.current){setAccess(null);setIssue(e instanceof Error?e.message:"Falha na verificação.");}
     }finally{
@@ -64,7 +64,7 @@ export function AccessGateway({mode}:{mode:AccessRole}) {
     return ()=>{++requestVersion.current;window.clearInterval(interval);if(scheduled!==undefined)window.clearTimeout(scheduled);subscription.unsubscribe();};
   },[mode,qc]);
   async function submit(e:React.FormEvent){
-    e.preventDefault();if(mode!=="admin"&&!portalReady){toast.info("Portal em preparação. Aguarde a liberação.");return;}setBusy(true);
+    e.preventDefault();if(mode==="employee"&&!portalReady){toast.info("Portal em preparação. Aguarde a liberação.");return;}setBusy(true);
     try{
       if(signup && mode==="employee"){
         if(password!==confirm) throw new Error("As senhas não conferem.");
@@ -82,12 +82,12 @@ export function AccessGateway({mode}:{mode:AccessRole}) {
     finally{setBusy(false);}
   }
   async function leave(){const {error}=await supabase.auth.signOut();if(error){toast.error(error.message);return;}window.location.replace(mode==="admin"?"/login":mode==="employee"?"/funcionarios":"/dev");}
-  if(!checking&&!issue&&signed&&access?.role===mode&&access.status==="approved"&&userId&&mode!=="admin"&&portalReady)return <div className={mode==="dev"?"dark min-h-screen bg-background text-foreground p-4 md:p-8":"min-h-screen bg-background p-4 md:p-8"}><div className="mx-auto max-w-6xl space-y-5"><header className="flex items-center justify-between"><div><h1 className="text-2xl font-bold">{titles[mode]}</h1><p className="text-sm text-muted-foreground">LABPRO 2</p></div><Button variant="outline" onClick={()=>void leave()}>Sair</Button></header>{mode==="dev"?<DevPortal key={userId} userId={userId}/>:<EmployeePortal key={userId} userId={userId}/>}</div></div>;
+  if(!checking&&!issue&&signed&&access?.role===mode&&access.status==="approved"&&userId&&mode!=="admin"&&(mode==="dev"||portalReady))return <div className={mode==="dev"?"dark min-h-screen bg-background text-foreground p-4 md:p-8":"min-h-screen bg-background p-4 md:p-8"}><div className="mx-auto max-w-6xl space-y-5"><header className="flex items-center justify-between"><div><h1 className="text-2xl font-bold">{titles[mode]}</h1><p className="text-sm text-muted-foreground">LABPRO 2</p></div><Button variant="outline" onClick={()=>void leave()}>Sair</Button></header>{mode==="dev"?<DevPortal key={userId} userId={userId}/>:<EmployeePortal key={userId} userId={userId}/>}</div></div>;
   return <div className="flex min-h-screen items-center justify-center bg-background p-5">
     <Card className="w-full max-w-md">
       <CardHeader><div className="mb-3 flex items-center gap-3"><DentalMark className="h-12 w-12"/><div className="font-bold">LabProt · LABPRO 2</div></div><CardTitle>{titles[mode]}</CardTitle><CardDescription>{mode==="dev"?"Acesso técnico exclusivo":mode==="admin"?"Acesso exclusivo da administração":"Solicite acesso ou entre na sua conta."}</CardDescription></CardHeader>
       <CardContent className="space-y-4">
-      {mode!=="admin"&&!portalReady?<p role="status">Portal em preparação. O acesso e o cadastro serão liberados após a ativação segura.</p>:checking?<p role="status">Verificando autorização…</p>:signed?<div className="space-y-3">
+      {mode==="employee"&&!portalReady?<p role="status">Portal em preparação. O acesso e o cadastro serão liberados após a ativação segura.</p>:checking?<p role="status">Verificando autorização…</p>:signed?<div className="space-y-3">
         {issue?<p role="alert">{issue} Nenhum dado foi liberado.</p>:access?.role!==mode?<p role="alert">Esta conta não possui acesso a esta área.</p>:access.status!=="approved"?<><h2 className="font-semibold">{access.status==="pending"?"Cadastro em análise":"Acesso não autorizado"}</h2><p className="text-sm text-muted-foreground">Contate a administração. Nenhuma informação do laboratório está disponível.</p></>:<p className="text-sm text-muted-foreground">{mode==="dev"?"Área técnica em preparação. A ativação exige MFA e provisionamento privado.":mode==="employee"?"Conta autorizada. O módulo de atendimentos ainda está em preparação.":"Verificando acesso…"}</p>}
         <Button variant="outline" className="w-full" onClick={()=>void check()}>Verificar situação</Button><Button className="w-full" variant="outline" onClick={()=>void leave()}>Sair</Button>
       </div>:<form onSubmit={submit} className="space-y-3">

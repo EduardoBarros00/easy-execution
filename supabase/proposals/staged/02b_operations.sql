@@ -3,7 +3,7 @@ BEGIN;
 SET LOCAL lock_timeout='3s';
 CREATE FUNCTION labpro_security.approved_role(expected text) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=''
-AS $$ SELECT EXISTS(
+AS $$ SELECT (expected='admin' AND labpro_security.is_owner()) OR EXISTS(
  SELECT 1 FROM public.labpro_access a JOIN public.profiles p ON p.id=a.user_id
  JOIN auth.users u ON u.id=a.user_id
  WHERE a.user_id=auth.uid() AND a.access_role=expected AND a.approval_status='approved'
@@ -16,7 +16,7 @@ GRANT EXECUTE ON FUNCTION labpro_security.approved_role(text) TO authenticated;
 
 -- The DEV identity is provisioned privately by a database operator after
 -- confirmation, never via a public signup or admin endpoint.
-CREATE UNIQUE INDEX labpro_single_dev ON public.labpro_access ((access_role)) WHERE access_role='dev';
+CREATE UNIQUE INDEX IF NOT EXISTS labpro_single_dev ON public.labpro_access ((access_role)) WHERE access_role='dev';
 
 CREATE FUNCTION labpro_security.employee_city() RETURNS uuid
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=''
