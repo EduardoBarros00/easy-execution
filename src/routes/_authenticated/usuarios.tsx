@@ -21,13 +21,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2, LogOut, Shield, ShieldOff, Globe } from "lucide-react";
+import { Loader2, LogOut, Globe } from "lucide-react";
 import { toast } from "sonner";
+import { AccessReview } from "@/components/access-review";
 import {
   listUsers,
   setUserActive,
   forceSignOut,
-  setUserRole,
   listLoginEvents,
 } from "@/lib/admin-users.functions";
 
@@ -46,7 +46,6 @@ function UsuariosPage() {
   const fnList = useServerFn(listUsers);
   const fnToggle = useServerFn(setUserActive);
   const fnLogout = useServerFn(forceSignOut);
-  const fnRole = useServerFn(setUserRole);
   const fnEvents = useServerFn(listLoginEvents);
 
   const [historyUser, setHistoryUser] = useState<{ id: string; name: string } | null>(null);
@@ -79,15 +78,6 @@ function UsuariosPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const toggleRole = useMutation({
-    mutationFn: (v: { targetUserId: string; makeAdmin: boolean }) =>
-      fnRole({ data: v }),
-    onSuccess: () => {
-      toast.success("Papel atualizado");
-      qc.invalidateQueries({ queryKey: ["admin-users"] });
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
 
   if (error) {
     return (
@@ -109,6 +99,7 @@ function UsuariosPage() {
         description="Ative/desative usuários, veja IP e dispositivo do último login e force logout remoto."
       />
 
+      <AccessReview />
       <Card>
         <CardContent className="p-0">
           {isLoading ? (
@@ -179,23 +170,7 @@ function UsuariosPage() {
                           >
                             <LogOut className="h-4 w-4" />
                           </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            title={u.roles.includes("admin") ? "Remover admin" : "Tornar admin"}
-                            onClick={() =>
-                              toggleRole.mutate({
-                                targetUserId: u.id,
-                                makeAdmin: !u.roles.includes("admin"),
-                              })
-                            }
-                          >
-                            {u.roles.includes("admin") ? (
-                              <ShieldOff className="h-4 w-4" />
-                            ) : (
-                              <Shield className="h-4 w-4" />
-                            )}
-                          </Button>
+                          
                         </div>
                       </TableCell>
                     </TableRow>

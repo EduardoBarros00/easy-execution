@@ -40,6 +40,9 @@ export const Route = createFileRoute("/api/public/report-pdf")({
           return new Response("Unauthorized", { status: 401 });
         }
 
+        const { data: allowed, error: accessError } = await supabase.rpc("is_admin");
+        if (accessError || !allowed) return new Response("Forbidden", { status: 403 });
+
         const liveData = await loadLiveReportData(supabase as any, payload);
         const pdfBytes = buildReportPdf(payload, liveData);
         const fileName = sanitizePdfFileName(payload.fileName);

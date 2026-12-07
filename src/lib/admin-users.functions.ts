@@ -2,13 +2,15 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-async function assertAdmin(supabase: any, userId: string) {
-  const { data, error } = await supabase.rpc("has_role", {
-    _user_id: userId,
-    _role: "admin",
-  });
+async function assertAdmin(supabase: any, _userId: string) {
+  const { data, error } = await supabase.rpc("is_admin");
   if (error) throw new Error(error.message);
   if (!data) throw new Error("Forbidden: admin only");
+}
+
+async function assertManageable(supabase: any, target: string) {
+  const {data,error}=await supabase.from("labpro_access").select("access_role").eq("user_id",target).maybeSingle();
+  if(error || !data || data.access_role==="dev") throw new Error("Usuário não gerenciável");
 }
 
 /** Lista usuários com último login, IP, ativo, papel — admin only */
@@ -20,9 +22,13 @@ export const listUsers = createServerFn({ method: "GET" })
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
+    const { data: access, error: accessErr } = await (supabase as any).from("labpro_access").select("user_id").neq("access_role","dev");
+    if (accessErr) throw new Error(accessErr.message);
+    const allowedIds = (access ?? []).map((x: {user_id:string})=>x.user_id);
     const { data: profiles, error: pErr } = await supabaseAdmin
       .from("profiles")
       .select("id, full_name, active, city_id, cities(name, uf)")
+      .in("id",allowedIds.length?allowedIds:["00000000-0000-0000-0000-000000000000"])
       .order("full_name");
     if (pErr) throw new Error(pErr.message);
 
@@ -84,6 +90,7 @@ export const setUserActive = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     await assertAdmin(supabase, userId);
+    await assertManageable(supabase,data.targetUserId);
     if (data.targetUserId === userId)
       throw new Error("Você não pode desativar a si mesmo");
 
@@ -108,6 +115,7 @@ export const forceSignOut = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     await assertAdmin(supabase, userId);
+    await assertManageable(supabase,data.targetUserId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await supabaseAdmin.auth.admin.signOut(data.targetUserId, "global");
     if (error) throw new Error(error.message);
@@ -162,26 +170,8 @@ export const recordLogin = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** Promover/remover admin — admin only */
-export const setUserRole = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d: { targetUserId: string; makeAdmin: boolean }) => d)
-  .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
-    await assertAdmin(supabase, userId);
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    if (data.makeAdmin) {
-      await supabaseAdmin
-        .from("user_roles")
-        .upsert({ user_id: data.targetUserId, role: "admin" }, { onConflict: "user_id,role" });
-    } else {
-      if (data.targetUserId === userId)
-        throw new Error("Você não pode remover seu próprio admin");
-      await supabaseAdmin
-        .from("user_roles")
-        .delete()
-        .eq("user_id", data.targetUserId)
-        .eq("role", "admin");
-    }
-    return { ok: true };
-  });
+/** Legacy promotion is disabled until a separately audited admin provisioning workflow exists. */
+export const setUserRole=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator((d:{targetUserId:string;makeAdmin:boolean})=>d).handler(async({context})=>{
+ await assertAdmin(context.supabase,context.userId);
+ throw new Error("Alteração de administradores indisponível durante a migração.");
+});

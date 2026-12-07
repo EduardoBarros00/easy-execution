@@ -9,8 +9,8 @@ export const Route = createFileRoute("/")({
 function Index() {
   const navigate = useNavigate();
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      navigate({ to: data.session ? "/dashboard" : "/login", replace: true });
+    supabase.auth.getSession().then(() => {
+      navigate({ to: "/login", replace: true });
     });
   }, [navigate]);
   return (
