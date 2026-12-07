@@ -16,20 +16,20 @@ export function AccessGateway({mode}:{mode:AccessRole}) {
   const [signup,setSignup]=useState(false), [access,setAccess]=useState<AccessState|null>(null), [signed,setSigned]=useState(false), [checking,setChecking]=useState(true);
   const [issue,setIssue]=useState("");
   const [userId,setUserId]=useState("");
-  async function check(){
-    setChecking(true); setIssue(""); setAccess(null);
+  async function check(quiet=false){
+    if(!quiet){setChecking(true); setIssue(""); setAccess(null);}
     try{
       const {data:{session},error}=await supabase.auth.getSession();
       if(error) throw error;
       setSigned(!!session); setUserId(session?.user.id??"");
-      if(!session) return;
+      if(!session){setAccess(null);setIssue("");return;}
       const a=await readAccess(session.user.id);
-      setAccess(a);
+      setAccess(a);setIssue("");
       if(a.role===mode && a.status==="approved" && mode==="admin") window.location.replace("/dashboard");
-    }catch(e){setIssue(e instanceof Error?e.message:"Falha na verificação.");}
+    }catch(e){setAccess(null);setIssue(e instanceof Error?e.message:"Falha na verificação.");}
     finally{setChecking(false);}
   }
-  useEffect(()=>{void check();},[mode]);
+  useEffect(()=>{void check();const interval=window.setInterval(()=>void check(true),10000);return ()=>window.clearInterval(interval);},[mode]);
   async function submit(e:React.FormEvent){
     e.preventDefault();setBusy(true);
     try{

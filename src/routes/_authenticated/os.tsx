@@ -615,12 +615,12 @@ function OS() {
 
   return (
     <>
-      <IntakeReview />
       <PageHeader
         title="Ordens de Serviço"
         description="Acompanhe as OS desde a entrada até a entrega"
         actions={<Button onClick={openNew}><Plus className="mr-1 h-4 w-4" /> Nova OS</Button>}
       />
+      <IntakeReview />
 
       <Dialog open={open} onOpenChange={(value) => { if (!saving) { setOpen(value); if (!value) setEditing(null); } }}>
         <DialogContent className="h-[100dvh] max-h-[100dvh] w-full max-w-none overflow-y-auto p-4 sm:h-auto sm:max-h-[92vh] sm:w-[96vw] sm:max-w-4xl sm:p-6">

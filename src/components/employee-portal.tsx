@@ -8,7 +8,7 @@ import {Card,CardHeader,CardTitle,CardContent} from "@/components/ui/card";
 import {toast} from "sonner";
 import {SupportChat} from "@/components/support-chat";
 const procedures=["PT superior","PT inferior","PPR superior","PPR inferior","Reembasamento","Conserto de prótese","Acrilização","Outro"];
-type Intake={id:string;patient_name:string;procedure_name:string;attendance_date:string;status:string};
+type Intake={id:string;patient_name:string;procedure_name:string;attendance_date:string;status:"submitted"|"converted"|"rejected"};
 export function EmployeePortal({userId}:{userId:string}){
  const db=supabase as any;const qc=useQueryClient();
  const [patient,setPatient]=useState(""),[unit,setUnit]=useState(""),[dentist,setDentist]=useState(""),[date,setDate]=useState(""),[notes,setNotes]=useState(""),[selected,setSelected]=useState<string[]>([]),[busy,setBusy]=useState(false);
