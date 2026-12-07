@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "14.15"
   }
   public: {
     Tables: {
@@ -23,6 +23,7 @@ export type Database = {
           uf: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -51,6 +52,7 @@ export type Database = {
           unit_price: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           city_id: string
@@ -97,6 +99,7 @@ export type Database = {
           updated_at: string
           whatsapp: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           city_id?: string | null
@@ -156,6 +159,7 @@ export type Database = {
           updated_at: string
           whatsapp: string | null
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           address?: string | null
@@ -211,6 +215,7 @@ export type Database = {
           name: string
           owner_id: string
         }
+        ComputedFields: never
         Insert: {
           city_id?: string | null
           created_at?: string
@@ -247,6 +252,7 @@ export type Database = {
           status: Database["public"]["Enums"]["fin_status"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           attachment_path?: string | null
@@ -305,6 +311,48 @@ export type Database = {
           },
         ]
       }
+      labpro_access: {
+        Row: {
+          access_role: string
+          approval_status: string
+          city_id: string | null
+          employee_code: string | null
+          requested_at: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          access_role?: string
+          approval_status?: string
+          city_id?: string | null
+          employee_code?: string | null
+          requested_at?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          user_id: string
+        }
+        Update: {
+          access_role?: string
+          approval_status?: string
+          city_id?: string | null
+          employee_code?: string | null
+          requested_at?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "labpro_access_city_id_fkey"
+            columns: ["city_id"]
+            isOneToOne: false
+            referencedRelation: "cities"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       login_events: {
         Row: {
           city_id: string | null
@@ -315,6 +363,7 @@ export type Database = {
           user_agent: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           city_id?: string | null
           created_at?: string
@@ -353,6 +402,7 @@ export type Database = {
           os_id: string
           owner_id: string
         }
+        ComputedFields: never
         Insert: {
           amount?: number
           city_id?: string | null
@@ -389,6 +439,7 @@ export type Database = {
           updated_at: string
           whatsapp: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           birth_date?: string | null
@@ -439,6 +490,7 @@ export type Database = {
           id: string
           username: string | null
         }
+        ComputedFields: never
         Insert: {
           access_expires_at?: string | null
           active?: boolean
@@ -482,6 +534,7 @@ export type Database = {
           service_code: string | null
           source: string | null
         }
+        ComputedFields: never
         Insert: {
           avg_days?: number | null
           category?: string | null
@@ -522,6 +575,7 @@ export type Database = {
           os_id: string
           owner_id: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           city_id?: string | null
@@ -559,6 +613,7 @@ export type Database = {
           patient_id: string
           service_type: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -601,6 +656,7 @@ export type Database = {
           owner_id: string
           path: string
         }
+        ComputedFields: never
         Insert: {
           city_id?: string | null
           created_at?: string
@@ -655,6 +711,7 @@ export type Database = {
           updated_at: string
           wax_plan_date: string | null
         }
+        ComputedFields: never
         Insert: {
           acrylization_date?: string | null
           city_id?: string | null
@@ -752,6 +809,7 @@ export type Database = {
           updated_at: string
           whatsapp: string | null
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           address?: string | null
@@ -807,6 +865,7 @@ export type Database = {
           specialty: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           bank?: string | null
@@ -855,6 +914,7 @@ export type Database = {
           position: number
           sex: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           age?: number | null
@@ -903,6 +963,7 @@ export type Database = {
           specialty: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           bulletin_date?: string
           created_at?: string
@@ -934,6 +995,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -960,7 +1022,7 @@ export type Database = {
       bootstrap_city: { Args: { _name: string; _uf: string }; Returns: string }
       can_access_city: { Args: { _city_id: string }; Returns: boolean }
       get_city_values_summary: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           city_id: string
           city_name: string
@@ -973,7 +1035,7 @@ export type Database = {
           total_os_value: number
         }[]
       }
-      get_user_city_id: { Args: never; Returns: string }
+      get_user_city_id: { Args: Record<PropertyKey, never>; Returns: string }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -981,8 +1043,12 @@ export type Database = {
         }
         Returns: boolean
       }
-      is_admin: { Args: never; Returns: boolean }
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_ciciane_admin_user: { Args: { _user_id: string }; Returns: boolean }
+      labpro_portal_ready: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       profile_has_active_access: {
         Args: { _user_id: string }
         Returns: boolean
