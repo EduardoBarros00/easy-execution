@@ -57,7 +57,7 @@ GRANT EXECUTE ON FUNCTION labpro_security.is_admin() TO authenticated;
 -- Legacy profile and login-event reads must never reveal the DEV identity.
 CREATE FUNCTION labpro_security.is_non_dev(target uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=''
-AS $ SELECT auth.uid() IS NOT NULL AND EXISTS(SELECT 1 FROM public.labpro_access a WHERE a.user_id=target AND a.access_role<>'dev') $;
+AS $$ SELECT auth.uid() IS NOT NULL AND EXISTS(SELECT 1 FROM public.labpro_access a WHERE a.user_id=target AND a.access_role<>'dev') $$;
 REVOKE ALL ON FUNCTION labpro_security.is_non_dev(uuid) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION labpro_security.is_non_dev(uuid) TO authenticated;
 CREATE POLICY labpro_profile_read_gate ON public.profiles AS RESTRICTIVE FOR SELECT TO authenticated
@@ -135,13 +135,13 @@ REVOKE INSERT,UPDATE,DELETE ON public.profiles FROM anon,authenticated;
 REVOKE INSERT,UPDATE,DELETE ON public.user_roles FROM PUBLIC,anon,authenticated;
 REVOKE INSERT,UPDATE,DELETE ON public.profiles FROM PUBLIC;
 -- Remove explicit column grants too, if present, not just table-level grants.
-DO $
+DO $$
 DECLARE c record;
 BEGIN
  FOR c IN SELECT table_name,column_name FROM information_schema.columns WHERE table_schema='public' AND table_name IN ('profiles','user_roles') LOOP
   EXECUTE format('REVOKE INSERT (%I), UPDATE (%I) ON public.%I FROM PUBLIC,anon,authenticated',c.column_name,c.column_name,c.table_name);
  END LOOP;
-END $;
+END $$;
 -- This summary RPC is SECURITY DEFINER: restrict by admin gate in its
 -- existing body (both is_admin and get_user_city_id now deny non-admins).
 REVOKE EXECUTE ON FUNCTION public.get_city_values_summary() FROM PUBLIC,anon;
