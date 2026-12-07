@@ -23,6 +23,7 @@ import {
 import { Loader2, Globe } from "lucide-react";
 import { toast } from "sonner";
 import { AccessReview } from "@/components/access-review";
+import { usePortalReady } from "@/hooks/use-portal-ready";
 import {
   listUsers,
   listLoginEvents,
@@ -39,6 +40,7 @@ function fmtDate(s: string | null) {
 }
 
 function UsuariosPage() {
+  const portalReady=usePortalReady();
   const qc = useQueryClient();
   const fnList = useServerFn(listUsers);
   const fnEvents = useServerFn(listLoginEvents);
@@ -80,7 +82,7 @@ function UsuariosPage() {
         description="Revise solicitações e consulte o histórico de login. Controles legados de administradores e revogação remota aguardam validação."
       />
 
-      <AccessReview />
+      {portalReady&&<AccessReview />}
       <Card>
         <CardContent className="p-0">
           {isLoading ? (

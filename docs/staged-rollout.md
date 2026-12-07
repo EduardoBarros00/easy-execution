@@ -1,0 +1,2 @@
+# Ativação gradual LABPRO
+Não execute 01_access_foundation.sql integralmente depois de 01a. Use 01a para autorização paralela e flag false. Aplicar 01b e 02b juntos em transação depois de testar login real e coordenar publicação. Não criar contas operacionais/DEV antes da ativação. Caminho gradual testado em rollback.

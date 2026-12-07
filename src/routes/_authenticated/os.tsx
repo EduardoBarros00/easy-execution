@@ -1,4 +1,5 @@
 import { IntakeReview } from "@/components/intake-review";
+import { usePortalReady } from "@/hooks/use-portal-ready";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -143,6 +144,7 @@ function standardizedServiceType(code: "PT" | "PPR", arcade: Arcade) {
 }
 
 function OS() {
+  const portalReady=usePortalReady();
   const qc = useQueryClient();
   const isMobile = useIsMobile();
   const [q, setQ] = useState("");
@@ -620,7 +622,7 @@ function OS() {
         description="Acompanhe as OS desde a entrada até a entrega"
         actions={<Button onClick={openNew}><Plus className="mr-1 h-4 w-4" /> Nova OS</Button>}
       />
-      <IntakeReview />
+      {portalReady&&<IntakeReview />}
 
       <Dialog open={open} onOpenChange={(value) => { if (!saving) { setOpen(value); if (!value) setEditing(null); } }}>
         <DialogContent className="h-[100dvh] max-h-[100dvh] w-full max-w-none overflow-y-auto p-4 sm:h-auto sm:max-h-[92vh] sm:w-[96vw] sm:max-w-4xl sm:p-6">

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { usePortalReady } from "@/hooks/use-portal-ready";
 import { useAuth } from "@/hooks/use-auth";
 import { SupportChat } from "@/components/support-chat";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -11,6 +12,7 @@ import { toast } from "sonner";
 
 export function AppHeader({ title }: { title?: string }) {
   const { dark, toggle } = useTheme();
+  const portalReady=usePortalReady();
   const { user }=useAuth(); const [support,setSupport]=useState(false);
   const signOut = async () => {
     const {error}=await supabase.auth.signOut();
@@ -27,8 +29,8 @@ export function AppHeader({ title }: { title?: string }) {
           Gestão odontológica
         </div>
       </div>
-      <Button variant="outline" size="sm" onClick={()=>setSupport(true)}>Suporte técnico</Button>
-      <Dialog open={support} onOpenChange={setSupport}><DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle>Suporte técnico</DialogTitle></DialogHeader>{support&&user&&<SupportChat userId={user.id} mode="requester"/>}</DialogContent></Dialog>
+      {portalReady&&<Button variant="outline" size="sm" onClick={()=>setSupport(true)}>Suporte técnico</Button>}
+      <Dialog open={portalReady&&support} onOpenChange={setSupport}><DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle>Suporte técnico</DialogTitle></DialogHeader>{support&&user&&<SupportChat userId={user.id} mode="requester"/>}</DialogContent></Dialog>
       <Button variant="ghost" size="icon" className="rounded-xl" onClick={toggle} aria-label="Alternar tema">
         {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
       </Button>
