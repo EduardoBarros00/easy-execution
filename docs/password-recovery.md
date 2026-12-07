@@ -1,0 +1,2 @@
+# Recuperação de senha
+Usa resetPasswordForEmail e updateUser do Supabase para a própria sessão autenticada; nenhuma senha administrativa é armazenada em código ou definida diretamente no SQL. O caminho /recuperar-senha precisa estar autorizado nas URLs de redirecionamento da autenticação Lovable. Testar envio e retorno do e-mail na prévia. A redefinição não concede cargos nem muda dados de atendimento. Não publicar antes da validação de segurança do projeto.

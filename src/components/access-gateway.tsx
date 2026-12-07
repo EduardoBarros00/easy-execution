@@ -99,6 +99,7 @@ export function AccessGateway({mode}:{mode:AccessRole}) {
         <Button type="submit" className="w-full" disabled={busy}>{busy?"Aguarde…":signup?"Solicitar cadastro":"Entrar"}</Button>
         {mode==="employee"&&<Button type="button" variant="ghost" className="w-full" onClick={()=>{setSignup(!signup);setPassword("");setConfirm("");}}>{signup?"Já tenho conta":"Solicitar acesso"}</Button>}
       </form>}
+      <a className="block text-center text-sm text-primary underline" href="/recuperar-senha">Esqueci minha senha</a>
       {mode==="admin"&&<a className="block text-center text-sm text-primary underline" href="/funcionarios">Portal dos funcionários</a>}
       {mode==="employee"&&<a className="block text-center text-sm text-primary underline" href="/login">Área administrativa</a>}
       </CardContent>
