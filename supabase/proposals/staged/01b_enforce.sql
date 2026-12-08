@@ -113,6 +113,10 @@ AS $$ SELECT CASE
  AND p.active AND (p.access_expires_at IS NULL OR p.access_expires_at>now()) AND u.email_confirmed_at IS NOT NULL)
  ELSE false END $$;
 
+-- Remove legacy anonymous city directory only at coordinated cutover.
+-- The new login does not request a city before authentication.
+DROP POLICY IF EXISTS "public read cities" ON public.cities;
+
 -- Restrictive policies AND existing permissive policies. Preserve old
 -- administrator visibility and financial behavior; do not expose these tables
 -- to employees, developers, anonymous visitors or pending accounts.
