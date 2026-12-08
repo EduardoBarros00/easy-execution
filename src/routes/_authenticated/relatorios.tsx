@@ -193,6 +193,11 @@ function Relatorios() {
     };
   }, [cityReportOs, additionalCostByOs]);
 
+  const csvCell = (v: unknown) => {
+    let t = String(v);
+    if (/^[=+\-@\t\r]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = `'${t}`;
+    return `"${t.replace(/"/g, '""')}"`;
+  };
   const exportCSV = () => {
     const rows: string[] = [
       "OS,Data,Cidade,UF,Cliente,Paciente,Descricao,Valor Servico,Custo Base,Gastos Discriminados,Gastos Adicionais,Custo Total,Saldo",
@@ -220,7 +225,7 @@ function Relatorios() {
         expTotal.toFixed(2),
         totalCost.toFixed(2),
         balance.toFixed(2),
-      ].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","));
+      ].map(csvCell).join(","));
     }
     rows.push("");
     rows.push([
@@ -237,7 +242,7 @@ function Relatorios() {
       cityTotals.additionalExpenses.toFixed(2),
       cityTotals.totalCost.toFixed(2),
       cityTotals.balance.toFixed(2),
-    ].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","));
+    ].map(csvCell).join(","));
     const blob = new Blob(["\uFEFF" + rows.join("\n")], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
