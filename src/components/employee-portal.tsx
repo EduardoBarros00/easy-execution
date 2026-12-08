@@ -65,7 +65,7 @@ export function EmployeePortal({userId,cityId,preview=false}:{userId:string;city
  function resetDraft(){setEditing(null);setDraft(empty());setSelected([]);setProcedureSearch("");moveStep(1);}
  function openHistory(s:"all"|Status="all"){clearFilters();setFilter(s);go("history");}
 
- const counts={submitted:rows.filter(r=>r.status==="submitted").length,converted:rows.filter(r=>r.status==="converted").length,rejected:rows.filter(r=>r.status==="rejected").length};
+ const counts:Record<Status,number>={submitted:0,converted:0,rejected:0,cancelled:0,superseded:0};for(const r of rows)counts[r.status]++;
  function change(k:keyof Draft,v:string){setDraft(old=>({...old,[k]:v}));setError("");}
  function validatePart(n:number){
   if(!catalogReady)return "Não foi possível confirmar o catálogo do seu município.";
