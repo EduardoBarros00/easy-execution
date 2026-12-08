@@ -11,11 +11,13 @@ import { Card,CardContent,CardHeader,CardTitle,CardDescription } from "@/compone
 import { DentalMark } from "@/components/dental-mark";
 import { toast } from "sonner";
 import { EmployeePortal } from "@/components/employee-portal";
+import { brazilUF } from "@/lib/requested-city";
 import { DevPortal } from "@/components/dev-portal";
 
 const titles = {admin:"Administração",employee:"Portal do funcionário",dev:"DEV / Owner Center"};
 export function AccessGateway({mode}:{mode:AccessRole}) {
   const [busy,setBusy]=useState(false), [email,setEmail]=useState(""), [password,setPassword]=useState(""), [name,setName]=useState(""), [confirm,setConfirm]=useState("");
+  const [municipality,setMunicipality]=useState(""),[uf,setUf]=useState("CE");
   const [signup,setSignup]=useState(false), [access,setAccess]=useState<AccessState|null>(null), [signed,setSigned]=useState(false), [checking,setChecking]=useState(true);
   const [issue,setIssue]=useState("");
   const [userId,setUserId]=useState("");
@@ -68,7 +70,8 @@ export function AccessGateway({mode}:{mode:AccessRole}) {
     try{
       if(signup && mode==="employee"){
         if(password!==confirm) throw new Error("As senhas não conferem.");
-        const {error}=await supabase.auth.signUp({email:email.trim(),password,options:{data:{full_name:name.trim()},emailRedirectTo:window.location.origin+"/funcionarios"}});
+        if(municipality.trim().length<2||!brazilUF.includes(uf))throw new Error("Informe o município desejado e o estado.");
+        const {error}=await supabase.auth.signUp({email:email.trim(),password,options:{data:{full_name:name.trim(),requested_municipality:municipality.trim(),requested_uf:uf},emailRedirectTo:window.location.origin+"/funcionarios"}});
         if(error) throw error;
         toast.success("Solicitação recebida. Confirme seu e-mail e aguarde a administração.");
         setSignup(false);
@@ -93,6 +96,7 @@ export function AccessGateway({mode}:{mode:AccessRole}) {
       </div>:<form onSubmit={submit} className="space-y-3">
         {issue&&<p role="alert" className="text-sm text-destructive">{issue}</p>}
         {signup&&mode==="employee"&&<div><Label htmlFor="name">Nome completo</Label><Input id="name" value={name} onChange={e=>setName(e.target.value)} required maxLength={150}/></div>}
+        {signup&&mode==="employee"&&<div className="space-y-2"><Label htmlFor="requested-municipality">Município desejado *</Label><Input id="requested-municipality" value={municipality} onChange={e=>setMunicipality(e.target.value)} required minLength={2} maxLength={120} placeholder="Ex.: Tejuçuoca"/><Label htmlFor="requested-uf">Estado (UF) *</Label><select id="requested-uf" className="w-full rounded-md border bg-background p-2" value={uf} onChange={e=>setUf(e.target.value)} required>{brazilUF.map(v=><option key={v} value={v}>{v}</option>)}</select><p className="text-xs text-muted-foreground">A escolha é apenas uma solicitação. A administração confirma o município e libera o acesso.</p></div>}
         <div><Label htmlFor="email">E-mail</Label><Input id="email" type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} required/></div>
         <div><Label htmlFor="password">Senha</Label><Input id="password" type="password" autoComplete={signup?"new-password":"current-password"} value={password} onChange={e=>setPassword(e.target.value)} minLength={signup?8:undefined} required/></div>
         {signup&&mode==="employee"&&<div><Label htmlFor="confirm">Confirmar senha</Label><Input id="confirm" type="password" autoComplete="new-password" value={confirm} onChange={e=>setConfirm(e.target.value)} required/></div>}

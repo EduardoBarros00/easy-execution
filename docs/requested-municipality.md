@@ -1,0 +1,2 @@
+# Município solicitado
+Cadastro informa município e UF como texto, sem consultar a lista privada de clientes/municípios. O trigger registra a preferência em campos separados, sem definir city_id, cargo ou aprovação. Metadados fornecidos pelo usuário não são fonte de autorização. Admin e DEV veem o pedido e recebem sugestão de vínculo quando há uma correspondência única no catálogo autorizado; aprovação explícita continua obrigatória. Cadastro antigo permanece compatível e os pedidos anteriores não são preenchidos retroativamente. Aplicar SQL antes de publicar a interface.
