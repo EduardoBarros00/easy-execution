@@ -100,7 +100,7 @@ function UsuariosPage() {
                     <TableHead>IP</TableHead>
                     <TableHead>Dispositivo</TableHead>
                     <TableHead>Papel</TableHead>
-                    <TableHead className="text-center">Ativo</TableHead>
+                    <TableHead className="text-center">Autorização</TableHead>
                     <TableHead className="text-right">Ações</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -124,11 +124,11 @@ function UsuariosPage() {
                         {u.roles.includes("admin") ? (
                           <Badge variant="default">Admin</Badge>
                         ) : (
-                          <Badge variant="secondary">Usuário</Badge>
+                          <Badge variant="secondary">Funcionário</Badge>
                         )}
                       </TableCell>
                       <TableCell className="text-center">
-                        <Badge variant="secondary">{u.active ? "Ativo" : "Inativo"}</Badge>
+                        <Badge variant="secondary">{u.approval_status==="approved"?(u.active?"Aprovado":"Inativo"):u.approval_status==="pending"?"Pendente":u.approval_status==="suspended"?"Suspenso":u.approval_status==="rejected"?"Recusado":"Não autorizado"}</Badge>
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1">

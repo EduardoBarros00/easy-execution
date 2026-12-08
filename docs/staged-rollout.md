@@ -3,3 +3,7 @@ Não execute 01_access_foundation.sql integralmente depois de 01a. Use 01a para 
 
 ## Compatibilidade do editor (07/12/2026)
 A coluna adicional `id uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE` foi criada no banco existente. `user_id` permanece a chave primária e as políticas RLS continuam inalteradas. Os quatro registros de autorização anteriores foram conferidos por hash excluindo a nova coluna. As propostas de instalação nova já incluem essa coluna; não reaplicar a preparação em produção. A autorização inicial de proprietário permanece pendente de procedimento administrativo autorizado. A flag `labpro_portal_ready()` permanece false. Não publicar antes da validação completa.
+
+
+## Revisão pré-ativação
+A conta proprietária existente está aprovada e possui fator MFA verificado; manter AAL2 obrigatório. Como a chave de configuração foi exibida em uma captura de tela, substituí-la por um novo fator em sessão autenticada antes de liberar o acesso real. A flag de ativação ainda está false; não publicar ou executar o corte sem validação da autorização final em ambiente apropriado e plano de recuperação. A versão publicada anterior utiliza funções de seleção de cidade revogadas na proposta de corte; coordenar substituição para evitar interrupção de login. Em nova conferência, 19 tabelas coincidiram integralmente com o backup, e a tabela login_events contém todos os registros originais e três novos eventos (409 linhas no total). A tela administrativa deve ler cargos e aprovação de labpro_access, não de user_roles histórico.

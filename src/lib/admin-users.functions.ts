@@ -22,7 +22,7 @@ export const listUsers = createServerFn({ method: "GET" })
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const { data: access, error: accessErr } = await (supabase as any).from("labpro_access").select("user_id").neq("access_role","dev");
+    const { data: access, error: accessErr } = await (supabase as any).from("labpro_access").select("user_id,access_role,approval_status").neq("access_role","dev");
     if (accessErr) throw new Error(accessErr.message);
     const allowedIds = (access ?? []).map((x: {user_id:string})=>x.user_id);
     const { data: profiles, error: pErr } = await supabaseAdmin
@@ -40,18 +40,11 @@ export const listUsers = createServerFn({ method: "GET" })
     const authMap = new Map<string, any>();
     for (const u of authList.users) authMap.set(u.id, u);
 
-    const { data: roles } = await supabaseAdmin
-      .from("user_roles")
-      .select("user_id, role")
-      .in("user_id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]);
-
-    const roleMap = new Map<string, string[]>();
-    for (const r of roles ?? []) {
-      const arr = roleMap.get(r.user_id) ?? [];
-      arr.push(r.role);
-      roleMap.set(r.user_id, arr);
-    }
-
+    // Authorization records are authoritative; historical user_roles are retained
+    // for preservation, not for displaying the new role or approval state.
+    const accessMap = new Map<string, {access_role:string;approval_status:string}>();
+    for (const a of access ?? []) accessMap.set(a.user_id, a);
+    
     const { data: lastEvents } = await supabaseAdmin
       .from("login_events")
       .select("user_id, ip, user_agent, created_at")
@@ -73,7 +66,8 @@ export const listUsers = createServerFn({ method: "GET" })
         active: p.active,
         city_id: p.city_id,
         city_name: p.cities ? `${p.cities.name}-${p.cities.uf}` : null,
-        roles: roleMap.get(p.id) ?? [],
+        roles: accessMap.has(p.id) ? [accessMap.get(p.id)!.access_role] : [],
+        approval_status: accessMap.get(p.id)?.approval_status ?? "pending",
         last_sign_in_at: a?.last_sign_in_at ?? null,
         created_at: a?.created_at ?? null,
         last_ip: last?.ip ?? null,
