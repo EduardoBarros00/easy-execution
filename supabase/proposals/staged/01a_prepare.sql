@@ -10,6 +10,7 @@ REVOKE ALL ON SCHEMA labpro_security FROM PUBLIC, anon, authenticated;
 GRANT USAGE ON SCHEMA labpro_security TO authenticated;
 
 CREATE TABLE public.labpro_access (
+  id uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE,
   user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE RESTRICT,
   access_role text NOT NULL DEFAULT 'employee' CHECK (access_role IN ('admin','employee','dev')),
   approval_status text NOT NULL DEFAULT 'pending' CHECK (approval_status IN ('pending','approved','rejected','suspended')),
