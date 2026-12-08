@@ -1,21 +1,8 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { createFileRoute } from "@tanstack/react-router";
+import { AccessGateway } from "@/components/access-gateway";
 
+// The public entry point uses the same guarded login as /login.
+// No preliminary session lookup or redirect that can leave the page loading.
 export const Route = createFileRoute("/")({
-  component: Index,
+  component: () => <AccessGateway mode="admin" />,
 });
-
-function Index() {
-  const navigate = useNavigate();
-  useEffect(() => {
-    supabase.auth.getSession().then(() => {
-      navigate({ to: "/login", replace: true });
-    });
-  }, [navigate]);
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-background">
-      <div className="text-sm text-muted-foreground">Carregando…</div>
-    </div>
-  );
-}

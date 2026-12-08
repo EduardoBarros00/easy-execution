@@ -14,6 +14,17 @@ import { EmployeePortal } from "@/components/employee-portal";
 import { brazilUF } from "@/lib/requested-city";
 import { DevPortal } from "@/components/dev-portal";
 
+// A stalled preview-auth broker or network request must not leave the UI
+// waiting indefinitely. The deadline never grants access.
+async function withAccessDeadline<T>(work:PromiseLike<T>):Promise<T>{
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  try{
+    return await Promise.race([work,new Promise<never>((_,reject)=>{
+      timer=setTimeout(()=>reject(new Error("Tempo limite ao verificar a sessão. Tente novamente ou abra a prévia em outra aba.")),12000);
+    })]);
+  }finally{if(timer!==undefined)clearTimeout(timer);}
+}
+
 const titles = {admin:"Administração",employee:"Portal do funcionário",dev:"DEV / Owner Center"};
 export function AccessGateway({mode}:{mode:AccessRole}) {
   const [busy,setBusy]=useState(false), [email,setEmail]=useState(""), [password,setPassword]=useState(""), [name,setName]=useState(""), [confirm,setConfirm]=useState("");
@@ -23,12 +34,14 @@ export function AccessGateway({mode}:{mode:AccessRole}) {
   const [userId,setUserId]=useState("");
   const qc=useQueryClient();
   const portalReady=usePortalReady();
-  const requestVersion=useRef(0), previousUser=useRef<string|null|undefined>(undefined);
+  const requestVersion=useRef(0), previousUser=useRef<string|null|undefined>(undefined),checkingRequest=useRef<number|null>(null);
   async function check(quiet=false){
+    if(quiet&&checkingRequest.current!==null)return;
     const version=++requestVersion.current;
+    checkingRequest.current=version;
     if(!quiet){setChecking(true);setIssue("");setAccess(null);}
     try{
-      const {data:{session},error}=await supabase.auth.getSession();
+      const {data:{session},error}=await withAccessDeadline(supabase.auth.getSession());
       if(version!==requestVersion.current)return;
       if(error)throw error;
       const next=session?.user.id??null;
@@ -38,13 +51,14 @@ export function AccessGateway({mode}:{mode:AccessRole}) {
       previousUser.current=next;
       setSigned(!!session);setUserId(next??"");
       if(!session){setAccess(null);setIssue("");return;}
-      const a=await readAccess(session.user.id);
+      const a=await withAccessDeadline(readAccess(session.user.id));
       if(version!==requestVersion.current)return;
       setAccess(a);setIssue("");
       if(a.status==="approved"&&mode==="admin"){if(a.role==="admin")window.location.replace("/dashboard");else if(a.role==="dev")window.location.replace("/dev");}
     }catch(e){
       if(version===requestVersion.current){setAccess(null);setIssue(e instanceof Error?e.message:"Falha na verificação.");}
     }finally{
+      if(checkingRequest.current===version)checkingRequest.current=null;
       if(version===requestVersion.current)setChecking(false);
     }
   }
@@ -63,7 +77,7 @@ export function AccessGateway({mode}:{mode:AccessRole}) {
         scheduled=window.setTimeout(()=>void check(),0);
       }
     });
-    return ()=>{++requestVersion.current;window.clearInterval(interval);if(scheduled!==undefined)window.clearTimeout(scheduled);subscription.unsubscribe();};
+    return ()=>{++requestVersion.current;checkingRequest.current=null;window.clearInterval(interval);if(scheduled!==undefined)window.clearTimeout(scheduled);subscription.unsubscribe();};
   },[mode,qc]);
   async function submit(e:React.FormEvent){
     e.preventDefault();if(mode==="employee"&&!portalReady){toast.info("Portal em preparação. Aguarde a liberação.");return;}setBusy(true);
@@ -94,7 +108,7 @@ export function AccessGateway({mode}:{mode:AccessRole}) {
         {issue?<p role="alert">{issue} Nenhum dado foi liberado.</p>:access?.role!==mode?<p role="alert">Esta conta não possui acesso a esta área.</p>:access.status!=="approved"?<><h2 className="font-semibold">{access.status==="pending"?"Cadastro em análise":"Acesso não autorizado"}</h2><p className="text-sm text-muted-foreground">Contate a administração. Nenhuma informação do laboratório está disponível.</p></>:<p className="text-sm text-muted-foreground">{mode==="dev"?"Área técnica em preparação. A ativação exige MFA e provisionamento privado.":mode==="employee"?"Conta autorizada. O módulo de atendimentos ainda está em preparação.":"Verificando acesso…"}</p>}
         <Button variant="outline" className="w-full" onClick={()=>void check()}>Verificar situação</Button><Button className="w-full" variant="outline" onClick={()=>void leave()}>Sair</Button>
       </div>:<form onSubmit={submit} className="space-y-3">
-        {issue&&<p role="alert" className="text-sm text-destructive">{issue}</p>}
+        {issue&&<div className="space-y-2"><p role="alert" className="text-sm text-destructive">{issue}</p><Button type="button" variant="outline" className="w-full" onClick={()=>void check()}>Tentar verificar sessão novamente</Button></div>}
         {signup&&mode==="employee"&&<div><Label htmlFor="name">Nome completo</Label><Input id="name" value={name} onChange={e=>setName(e.target.value)} required maxLength={150}/></div>}
         {signup&&mode==="employee"&&<div className="space-y-2"><Label htmlFor="requested-municipality">Município desejado *</Label><Input id="requested-municipality" value={municipality} onChange={e=>setMunicipality(e.target.value)} required minLength={2} maxLength={120} placeholder="Ex.: Tejuçuoca"/><Label htmlFor="requested-uf">Estado (UF) *</Label><select id="requested-uf" className="w-full rounded-md border bg-background p-2" value={uf} onChange={e=>setUf(e.target.value)} required>{brazilUF.map(v=><option key={v} value={v}>{v}</option>)}</select><p className="text-xs text-muted-foreground">A escolha é apenas uma solicitação. A administração confirma o município e libera o acesso.</p></div>}
         <div><Label htmlFor="email">E-mail</Label><Input id="email" type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} required/></div>
