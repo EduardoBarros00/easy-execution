@@ -25,7 +25,7 @@ async function withAccessDeadline<T>(work:PromiseLike<T>):Promise<T>{
   }finally{if(timer!==undefined)clearTimeout(timer);}
 }
 
-const titles = {admin:"Administração",employee:"Portal do funcionário",dev:"DEV / Owner Center"};
+const titles = {admin:"Administração",employee:"Portal de Atendimento Odontológico",dev:"DEV / Owner Center"};
 export function AccessGateway({mode}:{mode:AccessRole}) {
   const [busy,setBusy]=useState(false), [email,setEmail]=useState(""), [password,setPassword]=useState(""), [name,setName]=useState(""), [confirm,setConfirm]=useState("");
   const [municipality,setMunicipality]=useState(""),[uf,setUf]=useState("CE");
@@ -118,7 +118,7 @@ export function AccessGateway({mode}:{mode:AccessRole}) {
         {mode==="employee"&&<Button type="button" variant="ghost" className="w-full" onClick={()=>{setSignup(!signup);setPassword("");setConfirm("");}}>{signup?"Já tenho conta":"Solicitar acesso"}</Button>}
       </form>}
       <a className="block text-center text-sm text-primary underline" href="/recuperar-senha">Esqueci minha senha</a>
-      {mode==="admin"&&<a className="block text-center text-sm text-primary underline" href="/funcionarios">Portal dos funcionários</a>}
+      {mode==="admin"&&<a className="block text-center text-sm text-primary underline" href="/funcionarios">Portal de Atendimento Odontológico</a>}
       {mode==="employee"&&<a className="block text-center text-sm text-primary underline" href="/login">Área administrativa</a>}
       </CardContent>
     </Card>
