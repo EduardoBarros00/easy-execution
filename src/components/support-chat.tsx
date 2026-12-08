@@ -52,6 +52,15 @@ export function SupportChat({userId,mode,compact=false,visible=true,onMinimize}:
    .subscribe(s=>setConnection(s==="SUBSCRIBED"?"live":"poll"));
   return ()=>{void supabase.removeChannel(channel);};
  },[userId,mode,qc]);
+ const acknowledged=useRef("");
+ const incomingIds=thread.filter(m=>m.sender_id!==userId).map(m=>m.id);
+ const signature=ticket+":"+incomingIds.join(",");
+ useEffect(()=>{
+  if(mode!=="requester"||!visible||!mobileChat||!ticket||messages.isError||messages.isPending||!incomingIds.length||acknowledged.current===signature)return;
+  let active=true;
+  void db.rpc("labpro_support_mark_seen",{target_ticket:ticket,message_ids:incomingIds}).then(({error}:{error:unknown})=>{if(!error&&active){acknowledged.current=signature;void qc.invalidateQueries({queryKey:["support-unread",userId]});}}).catch(()=>{});
+  return ()=>{active=false;};
+ },[mode,visible,mobileChat,ticket,signature,messages.data,messages.isError,messages.isPending,userId,qc]);
  const lastMessage=thread[thread.length-1]?.id;
  useEffect(()=>{
   const node=scroll.current;if(!node||!visible)return;
