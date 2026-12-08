@@ -144,6 +144,92 @@
   ::selection { background: oklch(0.72 0.12 185 / 0.28); }
 }
 
+
+/* Clinical blue identity, scoped to employee login, portal and DEV simulation. */
+.employee-clinical {
+  color-scheme: light;
+  --background: #F7FCFF;
+  --foreground: #183B56;
+  --card: #FFFFFF;
+  --card-foreground: #183B56;
+  --popover: #FFFFFF;
+  --popover-foreground: #183B56;
+  --primary: #1F5F8B;
+  --primary-foreground: #FFFFFF;
+  --secondary: #DDF4FF;
+  --secondary-foreground: #13486B;
+  --muted: #EEF9FF;
+  --muted-foreground: #496B82;
+  --accent: #DDF4FF;
+  --accent-foreground: #13486B;
+  --border: #CFE6F3;
+  --input: #9CBFD5;
+  --ring: #2C7FB8;
+  --destructive: #B42332;
+  --destructive-foreground: #FFFFFF;
+  --sidebar: #13486B;
+  --sidebar-foreground: #FFFFFF;
+  --sidebar-accent: #DDF4FF;
+  --sidebar-accent-foreground: #13486B;
+  --sidebar-border: #1F5F8B;
+  --sidebar-ring: #B9E5FF;
+  color: var(--foreground);
+}
+.employee-clinical.employee-shell {
+  background: radial-gradient(ellipse at 8% 0%, #DDF4FF 0%, transparent 40%), #F7FCFF;
+}
+.employee-clinical .employee-brand {
+  background: linear-gradient(145deg, #2C7FB8, #13486B);
+  color: #fff;
+  box-shadow: 0 6px 16px -8px #1F5F8B;
+}
+.employee-clinical .employee-nav {
+  background: #13486B;
+  border: 1px solid #13486B;
+}
+.employee-clinical .employee-nav button {
+  color: #FFFFFF;
+  background: transparent;
+  border: 1px solid transparent;
+  box-shadow: none;
+}
+.employee-clinical .employee-nav button:hover {
+  background: #1F5F8B;
+  transform: none;
+}
+.employee-clinical .employee-nav button[aria-current="page"] {
+  color: #13486B;
+  background: #DDF4FF;
+  border-color: #DDF4FF;
+}
+.employee-clinical .employee-nav button:focus-visible {
+  outline: 2px solid #B9E5FF;
+  outline-offset: 2px;
+}
+.employee-clinical .employee-intro {
+  background: linear-gradient(110deg, #DDF4FF, #FFFFFF);
+}
+.employee-clinical :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea) {
+  background-color: #FFFFFF;
+  border-color: var(--input);
+  color: var(--foreground);
+}
+.employee-clinical :is(input,select,textarea):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.employee-clinical button.bg-primary:hover:not(:disabled) {
+  background-color: #13486B;
+}
+.employee-clinical .employee-nav button[aria-current="page"]:hover {
+  background-color: #DDF4FF;
+}
+.employee-clinical button.bg-primary:focus-visible {
+  outline: 2px solid #2C7FB8;
+  outline-offset: 2px;
+}
+.employee-clinical ::selection { background: #B9E5FF; color: #13486B; }
+
 @media print {
   @page { size: A4; margin: 12mm; }
   body { background: white !important; color: black !important; }
