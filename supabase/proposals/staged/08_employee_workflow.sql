@@ -21,14 +21,14 @@ CREATE FUNCTION public.labpro_employee_patient_lookup(term text) RETURNS jsonb L
 -- Only stages and dates of OS linked to the employee's own submitted procedures.
 CREATE FUNCTION labpro_security.employee_overview(intake_ids uuid[]) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $fn$
-DECLARE municipality uuid:=labpro_security.employee_city(); actor uuid:=auth.uid(); result jsonb; stats jsonb;
+DECLARE municipality uuid:=labpro_security.employee_city(); actor uuid:=auth.uid(); result jsonb; stats jsonb; local_day date:=(now() AT TIME ZONE 'America/Fortaleza')::date;
 BEGIN
  IF actor IS NULL OR municipality IS NULL OR NOT labpro_security.approved_role('employee') THEN RAISE EXCEPTION 'Acesso não autorizado' USING ERRCODE='42501'; END IF;
  IF coalesce(cardinality(intake_ids),0)>1000 THEN RAISE EXCEPTION 'Limite de consulta'; END IF;
  SELECT jsonb_build_object('submitted',count(*) FILTER(WHERE status='submitted'),'converted',count(*) FILTER(WHERE status='converted'),'rejected',count(*) FILTER(WHERE status='rejected'),'cancelled',count(*) FILTER(WHERE status='cancelled'),'superseded',count(*) FILTER(WHERE status='superseded'),
- 'today',count(DISTINCT batch_id) FILTER(WHERE attendance_date=current_date AND status IN ('submitted','converted','rejected')),
- 'week',count(DISTINCT batch_id) FILTER(WHERE attendance_date BETWEEN current_date-6 AND current_date AND status IN ('submitted','converted','rejected')),
- 'month',count(DISTINCT batch_id) FILTER(WHERE attendance_date BETWEEN date_trunc('month',current_date)::date AND current_date AND status IN ('submitted','converted','rejected')),
+ 'today',count(DISTINCT batch_id) FILTER(WHERE attendance_date=local_day AND status IN ('submitted','converted','rejected')),
+ 'week',count(DISTINCT batch_id) FILTER(WHERE attendance_date BETWEEN local_day-6 AND local_day AND status IN ('submitted','converted','rejected')),
+ 'month',count(DISTINCT batch_id) FILTER(WHERE attendance_date BETWEEN date_trunc('month',local_day)::date AND local_day AND status IN ('submitted','converted','rejected')),
  'delivered',count(*) FILTER(WHERE status='converted' AND EXISTS(SELECT 1 FROM public.service_orders o WHERE o.id=i.service_order_id AND o.city_id=municipality AND o.status='delivered')))
  INTO stats FROM public.labpro_intakes i WHERE i.submitted_by=actor AND i.city_id=municipality;
  SELECT coalesce(jsonb_agg(jsonb_build_object('id',i.id,'code',o.code,'status',o.status,'sent_at',o.sent_at,'expected_at',o.expected_at,'delivered_at',o.delivered_at,'molding_date',o.molding_date,'wax_plan_date',o.wax_plan_date,'teeth_setup_date',o.teeth_setup_date,'acrylization_date',o.acrylization_date)), '[]'::jsonb)
