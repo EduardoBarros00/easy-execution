@@ -317,7 +317,10 @@ export type Database = {
           approval_status: string
           city_id: string | null
           employee_code: string | null
+          id: string
           requested_at: string
+          requested_municipality: string | null
+          requested_uf: string | null
           reviewed_at: string | null
           reviewed_by: string | null
           user_id: string
@@ -328,7 +331,10 @@ export type Database = {
           approval_status?: string
           city_id?: string | null
           employee_code?: string | null
+          id?: string
           requested_at?: string
+          requested_municipality?: string | null
+          requested_uf?: string | null
           reviewed_at?: string | null
           reviewed_by?: string | null
           user_id: string
@@ -338,7 +344,10 @@ export type Database = {
           approval_status?: string
           city_id?: string | null
           employee_code?: string | null
+          id?: string
           requested_at?: string
+          requested_municipality?: string | null
+          requested_uf?: string | null
           reviewed_at?: string | null
           reviewed_by?: string | null
           user_id?: string
@@ -352,6 +361,146 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      labpro_intakes: {
+        Row: {
+          attendance_date: string
+          batch_id: string
+          city_id: string
+          created_at: string
+          dentist_name: string
+          health_unit: string
+          id: string
+          notes: string
+          patient_birth_date: string | null
+          patient_cns: string | null
+          patient_document: string | null
+          patient_name: string
+          patient_sex: string | null
+          procedure_name: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          service_order_id: string | null
+          status: string
+          submitted_by: string
+        }
+        ComputedFields: never
+        Insert: {
+          attendance_date: string
+          batch_id: string
+          city_id?: string
+          created_at?: string
+          dentist_name: string
+          health_unit: string
+          id?: string
+          notes?: string
+          patient_birth_date?: string | null
+          patient_cns?: string | null
+          patient_document?: string | null
+          patient_name: string
+          patient_sex?: string | null
+          procedure_name: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          service_order_id?: string | null
+          status?: string
+          submitted_by?: string
+        }
+        Update: {
+          attendance_date?: string
+          batch_id?: string
+          city_id?: string
+          created_at?: string
+          dentist_name?: string
+          health_unit?: string
+          id?: string
+          notes?: string
+          patient_birth_date?: string | null
+          patient_cns?: string | null
+          patient_document?: string | null
+          patient_name?: string
+          patient_sex?: string | null
+          procedure_name?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          service_order_id?: string | null
+          status?: string
+          submitted_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "labpro_intakes_city_id_fkey"
+            columns: ["city_id"]
+            isOneToOne: false
+            referencedRelation: "cities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "labpro_intakes_service_order_id_fkey"
+            columns: ["service_order_id"]
+            isOneToOne: true
+            referencedRelation: "service_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      labpro_support_messages: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          sender_id: string
+          ticket_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          created_at?: string
+          id?: string
+          sender_id?: string
+          ticket_id: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          sender_id?: string
+          ticket_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "labpro_support_messages_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "labpro_support_tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      labpro_support_tickets: {
+        Row: {
+          created_at: string
+          id: string
+          requester_id: string
+          status: string
+          subject: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          requester_id?: string
+          status?: string
+          subject: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          requester_id?: string
+          status?: string
+          subject?: string
+        }
+        Relationships: []
       }
       login_events: {
         Row: {
@@ -1045,9 +1194,49 @@ export type Database = {
       }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_ciciane_admin_user: { Args: { _user_id: string }; Returns: boolean }
+      labpro_employee_options: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      labpro_owner_accounts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          access_role: string
+          approval_status: string
+          city_id: string
+          email: string
+          email_confirmed: boolean
+          employee_code: string
+          full_name: string
+          user_id: string
+        }[]
+      }
+      labpro_owner_review: {
+        Args: {
+          assigned_city?: string
+          decision: string
+          new_role: string
+          staff_code?: string
+          target: string
+        }
+        Returns: undefined
+      }
       labpro_portal_ready: {
         Args: Record<PropertyKey, never>
         Returns: boolean
+      }
+      labpro_review_employee: {
+        Args: {
+          assigned_city?: string
+          decision: string
+          staff_code?: string
+          target: string
+        }
+        Returns: undefined
+      }
+      labpro_review_intake: {
+        Args: { decision: string; order_id?: string; target: string }
+        Returns: undefined
       }
       profile_has_active_access: {
         Args: { _user_id: string }
