@@ -3,7 +3,7 @@ import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {supabase} from "@/integrations/supabase/client";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
-import {Headset,MessageCircle,Send,Search,ArrowLeft,Plus,Check,LockKeyhole,RefreshCw,UserRound} from "lucide-react";
+import {Headset,MessageCircle,Send,Search,ArrowLeft,Plus,Check,LockKeyhole,RefreshCw,UserRound,Minus} from "lucide-react";
 import {toast} from "sonner";
 
 type Ticket={id:string;requester_id:string;subject:string;status:string;created_at:string};
@@ -12,7 +12,7 @@ type Account={user_id:string;full_name:string|null;email:string};
 const date=(v:string)=>new Date(v).toLocaleDateString("pt-BR");
 const time=(v:string)=>new Date(v).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
 const norm=(v:string)=>v.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
-export function SupportChat({userId,mode}:{userId:string;mode:"dev"|"requester"}){
+export function SupportChat({userId,mode,compact=false,visible=true,onMinimize}:{userId:string;mode:"dev"|"requester";compact?:boolean;visible?:boolean;onMinimize?:()=>void}){
  const db=supabase as any,qc=useQueryClient();
  const [ticket,setTicket]=useState(""),[newChat,setNewChat]=useState(false),[mobileChat,setMobileChat]=useState(mode==="requester");
  const [drafts,setDrafts]=useState<Record<string,string>>({}),[busy,setBusy]=useState(false),[search,setSearch]=useState(""),[status,setStatus]=useState<"all"|"open"|"closed">("all");
@@ -54,10 +54,10 @@ export function SupportChat({userId,mode}:{userId:string;mode:"dev"|"requester"}
  },[userId,mode,qc]);
  const lastMessage=thread[thread.length-1]?.id;
  useEffect(()=>{
-  const node=scroll.current;if(!node)return;
+  const node=scroll.current;if(!node||!visible)return;
   if(lastTicket.current!==ticket){lastTicket.current=ticket;nearBottom.current=true;}
   if(nearBottom.current)node.scrollTop=node.scrollHeight;
- },[ticket,lastMessage,mobileChat,messages.isPending]);
+ },[ticket,lastMessage,mobileChat,messages.isPending,visible]);
  function select(t:Ticket){if(lock.current)return;setTicket(t.id);setNewChat(false);setLimit(100);setMobileChat(true);setFailure("");nearBottom.current=true;}
  function start(){
   if(lock.current||tickets.isError||tickets.isPending)return;
@@ -108,32 +108,32 @@ export function SupportChat({userId,mode}:{userId:string;mode:"dev"|"requester"}
  const visible=rows.filter(t=>(status==="all"||t.status===status)&&norm(nameFor(t)+" "+t.subject+" "+t.requester_id).includes(norm(search.trim())));
  const ready=!tickets.isPending&&!tickets.isError;
  const composing=ready&&(current?.status==="open"||(!ticket&&newChat&&mode==="requester"));
- return <section className="overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-sm" aria-label="Mensagens de suporte">
-  <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-primary px-4 py-4 text-primary-foreground sm:px-5">
+ return <section className={(compact?"support-chat-compact flex h-full min-h-0 flex-col overflow-hidden bg-card text-card-foreground":"overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-sm")} aria-label="Mensagens de suporte">
+  <div className={"flex shrink-0 items-center justify-between gap-2 border-b bg-primary text-primary-foreground "+(compact?"px-3 py-3":"flex-wrap px-4 py-4 sm:px-5")}>
    <div className="flex min-w-0 items-center gap-3"><div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-current/25 bg-white/10"><Headset className="h-6 w-6"/></div><div><h2 className="text-lg font-semibold">{mode==="dev"?"Central de mensagens":"Suporte LabProt"}</h2><p className="text-xs opacity-90">{mode==="dev"?"Converse com os usuários do sistema":"Converse diretamente com o suporte técnico"}</p></div></div>
-   <div className="flex items-center gap-2 text-xs"><LockKeyhole className="h-4 w-4"/>Conversa privada</div>
+   {compact?<Button type="button" variant="ghost" size="icon" className="shrink-0 text-primary-foreground hover:bg-white/20 hover:text-primary-foreground" aria-label="Minimizar suporte" onClick={onMinimize}><Minus className="h-5 w-5"/></Button>:<div className="flex items-center gap-2 text-xs"><LockKeyhole className="h-4 w-4"/>Conversa privada</div>}
   </div>
-  <div className="grid min-h-[480px] md:grid-cols-[minmax(230px,1fr)_2fr]">
-   <aside className={(mobileChat?"hidden md:flex":"flex")+" min-w-0 flex-col border-r bg-card"}>
+  <div className={compact?"flex min-h-0 flex-1 flex-col":"grid min-h-[480px] md:grid-cols-[minmax(230px,1fr)_2fr]"}>
+   <aside className={(mobileChat?(compact?"hidden":"hidden md:flex"):"flex")+" min-w-0 flex-col bg-card "+(compact?"min-h-0 flex-1":"border-r")}>
     <div className="space-y-3 border-b p-3"><div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Conversas</h3>{mode==="requester"&&<Button type="button" size="sm" variant="outline" onClick={start} disabled={busy||!ready}><Plus className="h-4 w-4"/>Conversar</Button>}</div><div className="relative"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground"/><Input aria-label="Buscar conversa" className="pl-9" placeholder="Buscar conversa" value={search} onChange={e=>setSearch(e.target.value)}/></div><div className="flex flex-wrap gap-1">{(["all","open","closed"] as const).map(s=><Button key={s} type="button" size="sm" variant={status===s?"secondary":"ghost"} aria-pressed={status===s} onClick={()=>setStatus(s)}>{s==="all"?"Todas":s==="open"?"Abertas":"Encerradas"}</Button>)}</div></div>
-    <div className="max-h-[500px] flex-1 overflow-y-auto p-2">
+    <div className={(compact?"min-h-0":"max-h-[500px]")+" flex-1 overflow-y-auto p-2"}>
      {tickets.isError?<div className="p-3 text-sm"><p role="alert">Não foi possível carregar as conversas.</p><Button variant="outline" size="sm" onClick={()=>void tickets.refetch()}>Tentar novamente</Button></div>:tickets.isPending?<p className="p-3 text-sm text-muted-foreground">Carregando conversas…</p>:!visible.length?<p className="p-3 text-sm text-muted-foreground">{rows.length?"Nenhuma conversa corresponde à busca.":"Nenhuma conversa ainda."}</p>:visible.map(t=><button key={t.id} type="button" disabled={busy} aria-pressed={ticket===t.id} onClick={()=>select(t)} className={"mb-1 flex w-full items-start gap-3 rounded-xl border p-3 text-left "+(ticket===t.id?"border-primary/40 bg-secondary":"border-transparent hover:bg-muted")}><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">{mode==="dev"?<UserRound className="h-5 w-5"/>:<Headset className="h-5 w-5"/>}</span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{nameFor(t)}</span><span className="block truncate text-xs text-muted-foreground">{t.subject}</span><span className="mt-1 block text-xs">{t.status==="open"?"Aberta":"Encerrada"} · {date(t.created_at)}</span></span></button>)}
      {rows.length>=ticketLimit&&ticketLimit<1000&&<Button className="w-full" variant="ghost" size="sm" onClick={()=>setTicketLimit(n=>Math.min(1000,n+100))}>Carregar mais conversas</Button>}
     </div>
    </aside>
-   <div className={(mobileChat?"flex":"hidden md:flex")+" min-w-0 flex-col bg-muted/30"}>
-    <div className="flex min-h-16 items-center gap-2 border-b bg-card p-3"><Button className="md:hidden" variant="ghost" size="icon" aria-label="Voltar às conversas" onClick={()=>setMobileChat(false)} disabled={busy}><ArrowLeft className="h-5 w-5"/></Button><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">{mode==="dev"?<UserRound className="h-5 w-5"/>:<Headset className="h-5 w-5"/>}</div><div className="min-w-0 flex-1"><p className="truncate font-semibold">{current?nameFor(current):mode==="requester"?"Suporte técnico":"Selecione uma conversa"}</p><p className="text-xs text-muted-foreground">{current?current.status==="open"?"Conversa aberta":"Conversa encerrada":mode==="requester"?"Envie sua mensagem para começar":"Escolha um usuário na lista"}</p></div>{mode==="dev"&&current?.status==="open"&&<Button size="sm" variant="outline" onClick={()=>void close()} disabled={busy}>Encerrar</Button>}<Button variant="ghost" size="icon" aria-label="Atualizar mensagens" disabled={busy} onClick={()=>void refresh()}><RefreshCw className="h-4 w-4"/></Button></div>
-    <div ref={scroll} onScroll={e=>{const n=e.currentTarget;nearBottom.current=n.scrollHeight-n.scrollTop-n.clientHeight<80;}} className="min-h-[260px] flex-1 space-y-3 overflow-y-auto p-3 sm:p-5" style={{height:"min(52vh,480px)"}} role="region" aria-label="Histórico da conversa" tabIndex={0}>
+   <div className={(mobileChat?"flex":compact?"hidden":"hidden md:flex")+" min-w-0 flex-col bg-muted/30 "+(compact?"min-h-0 flex-1":"")}>
+    <div className="flex min-h-16 shrink-0 items-center gap-2 border-b bg-card p-3"><Button className={compact?"":"md:hidden"} variant="ghost" size="icon" aria-label="Histórico de conversas" onClick={()=>setMobileChat(false)} disabled={busy}><ArrowLeft className="h-5 w-5"/></Button><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">{mode==="dev"?<UserRound className="h-5 w-5"/>:<Headset className="h-5 w-5"/>}</div><div className="min-w-0 flex-1"><p className="truncate font-semibold">{current?nameFor(current):mode==="requester"?"Suporte técnico":"Selecione uma conversa"}</p><p className="text-xs text-muted-foreground">{current?current.status==="open"?"Conversa aberta":"Conversa encerrada":mode==="requester"?"Envie sua mensagem para começar":"Escolha um usuário na lista"}</p></div>{mode==="dev"&&current?.status==="open"&&<Button size="sm" variant="outline" onClick={()=>void close()} disabled={busy}>Encerrar</Button>}<Button variant="ghost" size="icon" aria-label="Atualizar mensagens" disabled={busy} onClick={()=>void refresh()}><RefreshCw className="h-4 w-4"/></Button></div>
+    <div ref={scroll} onScroll={e=>{const n=e.currentTarget;nearBottom.current=n.scrollHeight-n.scrollTop-n.clientHeight<80;}} className={(compact?"min-h-0 p-3":"min-h-[260px] p-3 sm:p-5")+" flex-1 space-y-3 overflow-y-auto"} style={compact?undefined:{height:"min(52vh,480px)"}} role="region" aria-label="Histórico da conversa" tabIndex={0}>
      {!ready?<p className="text-center text-sm text-muted-foreground">{tickets.isError?"Não foi possível carregar o suporte. Atualize para tentar novamente.":"Conectando ao suporte…"}</p>:!current?<div className="mx-auto flex max-w-sm flex-col items-center gap-3 py-10 text-center"><div className="rounded-full bg-secondary p-4 text-primary"><MessageCircle className="h-8 w-8"/></div><h3 className="font-semibold">{mode==="requester"?"Como podemos ajudar?":"Suas conversas de suporte"}</h3><p className="text-sm text-muted-foreground">{mode==="requester"?"Escreva sua dúvida abaixo. Sua mensagem será enviada ao suporte técnico.":"Selecione uma conversa para ler e responder às mensagens."}</p></div>:messages.isError?<p role="alert" className="text-sm text-muted-foreground">Falha ao carregar mensagens. Atualize a conversa.</p>:messages.isPending?<p className="text-sm text-muted-foreground">Carregando mensagens…</p>:<>
       {thread.length>=limit&&limit<1000&&<div className="text-center"><Button size="sm" variant="outline" onClick={()=>{nearBottom.current=false;setLimit(n=>Math.min(1000,n+100));}}>Ver mensagens anteriores</Button></div>}
       {!thread.length&&<p className="py-8 text-center text-sm text-muted-foreground">A conversa ainda não tem mensagens.</p>}
       {thread.map((m,i)=>{const mine=m.sender_id===userId;return <div key={m.id}>{(i===0||date(thread[i-1].created_at)!==date(m.created_at))&&<div className="my-3 text-center"><span className="rounded-full border bg-card px-3 py-1 text-xs text-muted-foreground">{date(m.created_at)}</span></div>}<div className={"flex "+(mine?"justify-end":"justify-start")}><div className={"max-w-[86%] rounded-2xl px-3 py-2 text-sm shadow-sm sm:max-w-[75%] "+(mine?"rounded-br-sm bg-primary text-primary-foreground":"rounded-bl-sm border bg-card text-card-foreground")}><p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{m.body}</p><div className="mt-1 flex items-center justify-end gap-1 text-[11px] opacity-75">{time(m.created_at)}{mine&&<Check aria-label="Mensagem registrada" className="h-3 w-3"/>}</div></div></div></div>;})}
      </>}
     </div>
-    <div className="border-t bg-card p-3">
+    <div className="shrink-0 border-t bg-card p-3">
      {failure&&<p role="alert" className="mb-2 text-sm text-destructive">{failure}</p>}
      {composing?<form onSubmit={e=>{e.preventDefault();void send();}}><div className="flex items-end gap-2"><textarea aria-label="Digite sua mensagem" className="min-h-12 max-h-32 flex-1 resize-y rounded-xl border bg-background p-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" rows={2} maxLength={4000} value={body} disabled={busy} placeholder="Digite sua mensagem…" onChange={e=>updateBody(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}}/><Button type="submit" aria-label="Enviar mensagem" className="h-12 w-12 shrink-0 rounded-full p-0" disabled={busy||!body.trim()}><Send className="h-5 w-5"/></Button></div><div className="mt-2 flex flex-wrap justify-between gap-1 text-[11px] text-muted-foreground"><span>Não envie senhas ou informações de pacientes.</span><span>{busy?"Enviando…":body.length+"/4000"}</span></div></form>:current?.status==="closed"&&mode==="requester"?<div className="flex flex-wrap items-center justify-between gap-2 text-sm"><p>Esta conversa foi encerrada.</p><Button onClick={start} disabled={busy||!ready}>Conversar novamente</Button></div>:<p className="text-sm text-muted-foreground">{current?.status==="closed"?"Conversa encerrada. Histórico preservado.":"Selecione uma conversa para continuar."}</p>}
-     <p className="mt-2 text-[11px] text-muted-foreground">{connection==="live"?"Atualização em tempo real conectada":"Atualização automática a cada 5 segundos"} · Não indica que o suporte está online.</p>
+     <p className="mt-2 text-[11px] text-muted-foreground">{connection==="live"?"Atualização em tempo real conectada":"Atualização automática a cada 5 segundos"}{compact?"":" · Não indica que o suporte está online."}</p>
     </div>
    </div>
   </div>

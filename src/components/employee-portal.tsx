@@ -7,7 +7,7 @@ import {Label} from "@/components/ui/label";
 import {Card,CardHeader,CardTitle,CardContent} from "@/components/ui/card";
 import {ClipboardPlus,History,MessageCircle,Search,RefreshCw,ChevronRight,ArrowLeft,Home,MapPin,CheckCircle2,Clock,Info} from "lucide-react";
 import {toast} from "sonner";
-import {SupportChat} from "@/components/support-chat";
+import {FloatingSupport} from "@/components/floating-support";
 const demoProcedures=[{name:"PT superior",label:"Prótese total superior"},{name:"PT inferior",label:"Prótese total inferior"},{name:"PPR superior",label:"Prótese parcial removível superior"},{name:"PPR inferior",label:"Prótese parcial removível inferior"},{name:"Reembasamento",label:"Ajuste da base da prótese"},{name:"Conserto de prótese",label:"Reparo"},{name:"Acrilização",label:"Acrilização"},{name:"Outro",label:"Descrever nas observações"}];
 type MunicipalOptions={city_id:string;city_name:string;uf:string;dentists:string[];units:string[];procedures:string[]};
 type Status="submitted"|"converted"|"rejected";
@@ -27,7 +27,8 @@ function normalized(s:string){return s.normalize("NFD").replace(/[\u0300-\u036f]
 const sample:Intake={patient_birth_date:"1985-04-15",patient_document:null,patient_cns:null,patient_sex:null,id:"sample",batch_id:"sample",patient_name:"Paciente fictício",health_unit:"UBS de exemplo",dentist_name:"Dentista de exemplo",attendance_date:"2026-12-07",procedure_name:"PT superior",notes:"",status:"submitted",created_at:"2026-12-07T12:00:00Z"};
 export function EmployeePortal({userId,cityId,preview=false}:{userId:string;cityId?:string|null;preview?:boolean}){
  const db=supabase as any,qc=useQueryClient();
- const [tab,setTab]=useState<"home"|"new"|"history"|"support">("home");
+ const [tab,setTab]=useState<"home"|"new"|"history">("home");
+ const [supportOpen,setSupportOpen]=useState(false);
  const [step,setStep]=useState(1),[procedureSearch,setProcedureSearch]=useState(""),[period,setPeriod]=useState<"all"|"today"|"week"|"month">("all");
  const [draft,setDraft]=useState<Draft>(empty),[selected,setSelected]=useState<string[]>([]);
  const [review,setReview]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -57,7 +58,7 @@ export function EmployeePortal({userId,cityId,preview=false}:{userId:string;city
  const shownProcedures=procedures.filter(p=>normalized(p.name+" "+p.label).includes(normalized(procedureSearch.trim())));
  const hasDraft=!!(draft.patient_name||draft.patient_birth_date||draft.patient_document||draft.patient_cns||draft.patient_sex||draft.health_unit||draft.dentist_name||draft.notes||selected.length||draft.attendance_date!==today());
  const steps=["Paciente","Atendimento","Procedimentos","Conferência"];
- function go(next:"home"|"new"|"history"|"support"){setTab(next);}
+ function go(next:"home"|"new"|"history"|"support"){if(next==="support"){setSupportOpen(true);return;}setTab(next);}
  function moveStep(n:number){setStep(n);setError("");setReview(n===4);}
  function clearFilters(){setSearch("");setFilter("all");setPeriod("all");setDetail(null);}
  function resetDraft(){setDraft(empty());setSelected([]);setProcedureSearch("");moveStep(1);}
@@ -109,12 +110,12 @@ export function EmployeePortal({userId,cityId,preview=false}:{userId:string;city
  }
  function reuse(items:Intake[]){if(busy||pending)return;if((draft.patient_name||draft.health_unit||draft.dentist_name||draft.notes||selected.length)&&!window.confirm("Substituir o preenchimento atual por um novo atendimento?"))return;const r=items[0];setDraft({...empty(),health_unit:suggestions("health_unit").includes(r.health_unit)?r.health_unit:"",dentist_name:suggestions("dentist_name").includes(r.dentist_name)?r.dentist_name:""});setSelected([]);setProcedureSearch("");moveStep(1);go("new");}
  const nav=[{id:"home" as const,label:"Início",icon:Home},{id:"new" as const,label:"Novo atendimento",icon:ClipboardPlus},{id:"history" as const,label:"Meus registros",icon:History},{id:"support" as const,label:"Suporte",icon:MessageCircle}];
- return <div className="employee-clinical space-y-5 rounded-2xl bg-background">
+ return <div className="employee-clinical space-y-5 rounded-2xl bg-background pb-24">
  <section className="employee-intro rounded-2xl border bg-card p-4 sm:p-6">
- <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wider text-primary">LabProt · Área operacional</p><h2 className="mt-1 text-2xl font-bold">{tab==="home"?"Painel do funcionário":tab==="new"?"Registrar atendimento":tab==="history"?"Acompanhar registros":"Ajuda e suporte"}</h2><p className="mt-1 text-sm text-muted-foreground">Atendimentos odontológicos e solicitações ao laboratório.</p></div><div className="max-w-full rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm"><span className="flex items-center gap-2 text-xs text-muted-foreground"><MapPin className="h-4 w-4"/>Município autorizado</span><strong className="break-words">{preview?"Município fictício":catalogReady?catalog.data?.city_name+" / "+catalog.data?.uf:"Aguardando confirmação"}</strong></div></div>
+ <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wider text-primary">LabProt · Área operacional</p><h2 className="mt-1 text-2xl font-bold">{tab==="home"?"Painel do funcionário":tab==="new"?"Registrar atendimento":"Acompanhar registros"}</h2><p className="mt-1 text-sm text-muted-foreground">Atendimentos odontológicos e solicitações ao laboratório.</p></div><div className="max-w-full rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm"><span className="flex items-center gap-2 text-xs text-muted-foreground"><MapPin className="h-4 w-4"/>Município autorizado</span><strong className="break-words">{preview?"Município fictício":catalogReady?catalog.data?.city_name+" / "+catalog.data?.uf:"Aguardando confirmação"}</strong></div></div>
  {preview&&<p className="mt-3 rounded-md border p-2 text-sm">Simulação com dados fictícios. Nada será gravado no sistema.</p>}
  </section>
- <nav aria-label="Áreas do funcionário" className="employee-nav grid grid-cols-2 gap-2 rounded-xl p-2 sm:grid-cols-4">{nav.map(({id,label,icon:Icon})=><Button key={id} type="button" aria-current={tab===id?"page":undefined} variant={tab===id?"default":"outline"} className="h-auto min-h-12 justify-start gap-2 whitespace-normal px-3 py-3" onClick={()=>go(id)}><Icon className="h-5 w-5 shrink-0"/>{label}</Button>)}</nav>
+ <nav aria-label="Áreas do funcionário" className="employee-nav grid grid-cols-2 gap-2 rounded-xl p-2 sm:grid-cols-4">{nav.map(({id,label,icon:Icon})=><Button key={id} type="button" aria-current={tab===id?"page":undefined} aria-expanded={id==="support"?supportOpen:undefined} aria-controls={id==="support"?"employee-support-window":undefined} variant={tab===id?"default":"outline"} className="h-auto min-h-12 justify-start gap-2 whitespace-normal px-3 py-3" onClick={()=>go(id)}><Icon className="h-5 w-5 shrink-0"/>{label}</Button>)}</nav>
  {tab!=="new"&&(hasDraft||pending)&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm"><span>{pending?"Envio aguardando confirmação.":"Você tem um atendimento não enviado nesta sessão."}</span><Button size="sm" onClick={()=>go("new")}>Continuar preenchimento</Button></div>}
  {tab==="home"&&<div className="space-y-5">
  <div className="grid gap-3 md:grid-cols-2"><Card className="border-primary/40 bg-secondary/50"><CardContent className="flex h-full flex-col items-start gap-3 p-5"><div className="rounded-xl bg-primary/10 p-3 text-primary"><ClipboardPlus className="h-6 w-6"/></div><h3 className="text-lg font-semibold">Registrar novo atendimento</h3><p className="text-sm text-muted-foreground">Preencha os dados do paciente, escolha a unidade e os procedimentos, confira e envie para a administração.</p><Button className="mt-auto w-full sm:w-auto" onClick={()=>go("new")}>{hasDraft||pending?"Continuar atendimento":"Começar atendimento"}<ChevronRight className="ml-1 h-4 w-4"/></Button></CardContent></Card><Card><CardContent className="flex h-full flex-col items-start gap-3 p-5"><div className="rounded-xl bg-muted p-3 text-primary"><History className="h-6 w-6"/></div><h3 className="text-lg font-semibold">Consultar meus registros</h3><p className="text-sm text-muted-foreground">Encontre um paciente pelo nome, confira os procedimentos enviados e acompanhe a revisão administrativa.</p><Button variant="outline" className="mt-auto w-full sm:w-auto" onClick={()=>openHistory()}>Consultar registros<ChevronRight className="ml-1 h-4 w-4"/></Button></CardContent></Card></div>
@@ -143,6 +144,6 @@ export function EmployeePortal({userId,cityId,preview=false}:{userId:string;city
  {!preview&&rows.length>=limit&&limit<1000&&<Button type="button" variant="outline" disabled={q.isFetching} onClick={()=>setLimit(n=>Math.min(n+100,1000))}>Carregar mais registros</Button>}
  <p className="text-xs text-muted-foreground">{rows.length} procedimento(s) carregado(s). A busca e os filtros se aplicam a esses registros.{limit>=1000?" Limite de consulta: 1.000 procedimentos.":""}</p>
  </CardContent></Card>}
- {tab==="support"&&<div className="space-y-3"><div className="rounded-xl border bg-card p-4 text-sm"><h3 className="font-semibold">Como pedir ajuda</h3><p className="mt-1 text-muted-foreground">Digite sua mensagem diretamente no chat. O DEV poderá responder na mesma conversa. Não compartilhe dados de pacientes ou senhas.</p></div>{preview?<Card><CardHeader><CardTitle>Suporte técnico (simulação)</CardTitle></CardHeader><CardContent>O funcionário poderá escrever diretamente ao suporte. Nenhuma mensagem real é enviada nesta prévia.</CardContent></Card>:<SupportChat userId={userId} mode="requester"/>}</div>}
+ <FloatingSupport key={userId} userId={userId} preview={preview} open={supportOpen} onOpenChange={setSupportOpen}/>
  </div>;
 }
