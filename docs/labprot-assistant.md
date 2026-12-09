@@ -1,31 +1,27 @@
-# Assistente LabProt — instalação e operação
+# Assistente inteligente LabProt — v2
 
-Integração independente do FBarros, sem dependências novas, migrations ou alterações nos registros de negócio. O assistente é montado somente em portais autenticados; o servidor verifica usuário confirmado, perfil ativo, aprovação, cargo, validade, município quando aplicável, disponibilidade do portal e MFA do DEV.
+O motor conversacional foi reconstruído a partir do padrão arquitetural do DR.Sistem: mensagem, histórico recente, contexto de página, instruções de sistema e fallback Groq → Gemini → OpenRouter. O FBarros não foi alterado nem fornece dados, chaves ou infraestrutura.
 
-## Modos de funcionamento
-- Guia local: funciona sem chave de IA e pesquisa uma base de instruções versionada, filtrada pelo portal e permissões. A navegação usa destinos fixos.
-- IA externa opcional: reformula apenas uma orientação conhecida. **A pergunta livre, o histórico, o usuário, a cidade e os registros de pacientes nunca são enviados a provedores.** Não é uma conversa generativa irrestrita. O histórico é limitado à sessão da interface, sem gravação em banco.
-- Ordem de fallback: Groq, Gemini, OpenRouter, depois guia local. Cada tentativa tem limite de 5 segundos. Nenhuma ação de cadastro, alteração ou exclusão é executada pelo assistente.
-- Este recurso não substitui suporte humano nem orientação clínica.
+## Ativação independente
+Configure no ambiente privado do servidor LabProt:
+- LABPRO_AI_ENABLED=true (somente após revisão de privacidade e limites de consumo)
+- LABPRO_GROQ_API_KEY; LABPRO_GROQ_MODEL (padrão openai/gpt-oss-20b)
+- LABPRO_GEMINI_API_KEY; LABPRO_GEMINI_MODEL (padrão gemini-2.5-flash)
+- LABPRO_OPENROUTER_API_KEY; LABPRO_OPENROUTER_MODEL (padrão openrouter/free)
 
-## Configurar no ambiente SERVER do LabProt
-Por padrão, não há chamadas externas. Configure somente no ambiente de execução do servidor do projeto LabProt (não em variáveis VITE_, arquivos versionados ou no FBarros):
-```
-LABPRO_AI_ENABLED=true
-LABPRO_GROQ_API_KEY=<chave própria>
-LABPRO_GROQ_MODEL=<modelo disponível na sua conta>
-LABPRO_GEMINI_API_KEY=<chave própria>
-LABPRO_GEMINI_MODEL=<modelo disponível na sua conta>
-LABPRO_OPENROUTER_API_KEY=<chave própria>
-LABPRO_OPENROUTER_MODEL=<modelo disponível na sua conta>
-```
-Configure apenas os pares chave/modelo desejados. Antes de habilitar, confirme termos do provedor, disponibilidade dos modelos e limites rígidos de consumo na conta de cada provedor. O limite em memória do servidor é por instância e não equivale a uma cota distribuída. O usuário também precisa optar pelo uso externo na interface. Não reutilize chaves do FBarros. Os provedores podem gerar custos independentemente da Lovable.
+Basta um provedor configurado. Confirme disponibilidade do modelo e condições de tratamento de dados na conta contratada. Não há dependência de créditos Lovable. Provedores podem cobrar. A ativação é automática para usuários autenticados quando habilitada pelo servidor. Nenhuma chave em VITE_, no navegador ou no GitHub.
 
-## Validação antes de publicar
-1. Executar `bun run build` e `bun run lint` no checkout.
-2. Funcionário aprovado: abrir o assistente, perguntar sobre cadastro e histórico, testar botões de navegação; conferir que uma pergunta financeira não retorna dados ou links administrativos.
-3. Admin aprovado: testar Pacientes, OS, Relatórios e confirmar que o item Usuários só aparece quando o papel legado do menu o permite.
-4. DEV: antes do MFA o assistente não deve aparecer; após MFA, testar Diagnóstico e Simulador. A prévia fictícia do funcionário não monta outro assistente.
-5. Conta suspensa, expirada, anônima ou pendente: testar chamada direta e verificar recusa.
-6. Sem chaves, verificar resposta local; com chaves próprias e opt-in, testar fallback e erro de rede. Verificar que o payload externo contém somente o texto estático da documentação.
-7. Verificar em celular, coexistência com suporte humano e logout/troca de usuário.
+## Privacidade e autorização
+O servidor valida autenticação, aprovação, perfil ativo, expiração, cargo, município quando necessário e MFA do DEV. A base de conhecimento e os destinos são filtrados pelo cargo. O assistente não consulta pacientes, prontuários, valores reais ou registros de negócio; não tem ferramentas de escrita nem execução de ações. Os dados de contexto são ids de tela permitidos, não conteúdo de formulários. Mensagem livre e até oito turnos recentes podem ser enviados aos provedores. Há aviso permanente e filtro de identificadores comuns, mas filtro heurístico NÃO garante anonimização. Não use com dados pessoais ou clínicos; antes de habilitar, o controlador deve avaliar LGPD, contratos de tratamento, retenção, transferência internacional e limites de consumo. OpenRouter solicita exclusão de provedores que coletam dados. Histórico apenas em memória do componente durante a sessão; sem persistência em banco. Respostas são renderizadas como texto e destinos validados no servidor.
+
+## Limites
+Limite em memória por instância (6 turnos por minuto por usuário, 60 globais), não é quota distribuída; configure limites rígidos nos provedores. Timeout 8 s por provedor, orçamento total 24 s. Fallback local sinaliza explicitamente que a geração não está disponível. Configuração no DEV não comprova disponibilidade ou saldo. Nenhum indicador fictício. Não existe nesta versão editor de base de conhecimento ou métricas persistentes.
+
+## Testes antes da publicação
+- Executar build e lint; verificar prévia autenticada nos três portais.
+- Sem chaves: testar saudação, guia local e indicação de indisponibilidade.
+- Com chave própria: testar “oi”, “to tentando cadastrar paciente mas n consigo”, “não aparece dentista”, “explica melhor”; conferir contexto e indicação de resposta inteligente.
+- Simular chave inválida e confirmar troca para segundo provedor, depois fallback.
+- Testar tentativa de acesso financeiro por funcionário, alteração de cargo, link arbitrário e acesso anônimo/pendente/suspenso/expirado; verificar MFA DEV.
+- Testar filtro de CPF, e-mail e senha usando somente dados fictícios. Não inserir dados clínicos.
+- Verificar novo atendimento em cada etapa, botões de navegação, suporte humano, expansão, cópia e limpeza de conversa. Verificar logout/troca de usuário.

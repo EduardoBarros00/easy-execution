@@ -38,6 +38,7 @@ const dev:Guide[] = [
  g("security","Segurança","seguranca mfa autenticador login 2fa","Abra Segurança para acompanhar a autenticação e os controles disponíveis. O DEV exige autenticação em duas etapas; não compartilhe códigos ou chaves."),
  g("audit","Auditoria","auditoria log alteracao evento historico","Abra Auditoria e use os filtros de eventos. Expanda um evento para consultar os dados de auditoria disponíveis. Não há gravação de prontuários ou senhas no histórico."),
  g("releases","Versões e backups","versao backup restauracao github publicacao","Abra Versões e backups. Consulte as referências de versionamento e os indicadores de snapshot. A existência de um snapshot não comprova que a restauração foi testada; o painel não executa restauração."),
+ g("ai","Inteligência Artificial","ia assistente modelo provedor groq gemini openrouter","Abra Inteligência Artificial no painel DEV para consultar a configuração dos provedores. A indicação de configuração não confirma disponibilidade ou validade de chaves. Use o teste do próprio assistente com perguntas fictícias."),
  g("simulate","Simulador","simulador simular teste ficticio testar celular","Abra Simulador para testar o atendimento em formato desktop ou celular com dados fictícios. A simulação não altera cargos nem grava atendimentos reais.")
 ];
 export function guides(portal:Portal, ready:boolean, canSeeUsers:boolean):Guide[]{

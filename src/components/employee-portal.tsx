@@ -227,6 +227,6 @@ export function EmployeePortal({userId,cityId,preview=false}:{userId:string;city
  <p className="text-xs text-muted-foreground">{rows.length} procedimento(s) carregado(s). A busca e os filtros se aplicam a esses registros.{limit>=1000?" Limite de consulta: 1.000 procedimentos.":""}</p>
  </CardContent></Card>}
  <FloatingSupport key={userId} userId={userId} preview={preview} open={supportOpen} onOpenChange={setSupportOpen}/>
- {!preview&&<LabProtAssistant key={"assistant:"+userId} portal="employee" page={tab} onNavigate={target=>{if(target==="home"||target==="new"||target==="history"||target==="support")go(target);}}/>}
+ {!preview&&<LabProtAssistant key={"assistant:"+userId} portal="employee" page={tab} screen={tab==="new"?["patient","attendance","procedures","review"][step-1]:undefined} onNavigate={target=>{if(target==="home"||target==="new"||target==="history"||target==="support")go(target);}}/>}
  </div>;
 }

@@ -1,35 +1,46 @@
 import process from "node:process";
-
-// Per-instance throttle is a best-effort safeguard, NOT a global quota.
-// The owner must configure hard provider-side spending/rate limits before enabling.
+type Turn={role:"user"|"assistant";content:string};
+type Provider={name:"groq"|"gemini"|"openrouter";key:string|undefined;model:string;url:string};
 const recent=new Map<string,{since:number;count:number}>();
-function admit(userId:string){
+let globalWindow={since:0,count:0};
+function admit(id:string){
  const now=Date.now();
- for(const [id,x] of recent){if(now-x.since>=60000)recent.delete(id);}
- if(!recent.has(userId)&&recent.size>=1000)return false;
- const r=recent.get(userId)??{since:now,count:0};
- if(r.count>=4)return false;
- r.count++;recent.set(userId,r);return true;
+ for(const [key,x] of recent){if(now-x.since>=60000)recent.delete(key);}
+ if(now-globalWindow.since>=60000)globalWindow={since:now,count:0};
+ if(globalWindow.count>=60||(!recent.has(id)&&recent.size>=1000))return false;
+ const r=recent.get(id)??{since:now,count:0};
+ if(r.count>=6)return false;
+ r.count++;globalWindow.count++;recent.set(id,r);return true;
 }
-export async function explainWithProvider(userId:string,label:string,guide:string):Promise<string|null>{
- if(process.env.LABPRO_AI_ENABLED!=="true"||!admit(userId))return null;
- const providers=[
-  {url:"https://api.groq.com/openai/v1/chat/completions",key:process.env.LABPRO_GROQ_API_KEY,model:process.env.LABPRO_GROQ_MODEL},
-  {url:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",key:process.env.LABPRO_GEMINI_API_KEY,model:process.env.LABPRO_GEMINI_MODEL},
-  {url:"https://openrouter.ai/api/v1/chat/completions",key:process.env.LABPRO_OPENROUTER_API_KEY,model:process.env.LABPRO_OPENROUTER_MODEL}
+function providers():Provider[]{
+ return [
+ {name:"groq",url:"https://api.groq.com/openai/v1/chat/completions",key:process.env.LABPRO_GROQ_API_KEY,model:process.env.LABPRO_GROQ_MODEL||"openai/gpt-oss-20b"},
+ {name:"gemini",url:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",key:process.env.LABPRO_GEMINI_API_KEY,model:process.env.LABPRO_GEMINI_MODEL||"gemini-2.5-flash"},
+ {name:"openrouter",url:"https://openrouter.ai/api/v1/chat/completions",key:process.env.LABPRO_OPENROUTER_API_KEY,model:process.env.LABPRO_OPENROUTER_MODEL||"openrouter/free"}
  ];
- for(const p of providers){
-  if(!p.key||!p.model)continue;
+}
+export function providerConfiguration(){
+ return {enabled:process.env.LABPRO_AI_ENABLED==="true",providers:providers().map(p=>({name:p.name,model:p.model,configured:!!p.key}))};
+}
+export async function converse(userId:string,system:string,turns:Turn[]){
+ const config=providerConfiguration();
+ if(!config.enabled||!config.providers.some(p=>p.configured))return {status:"unconfigured" as const};
+ if(!admit(userId))return {status:"limited" as const};
+ const deadline=Date.now()+24000;
+ for(const p of providers()){
+  if(!p.key)continue;
+  const timeout=Math.min(8000,deadline-Date.now());if(timeout<=0)break;
   try{
-   const res=await fetch(p.url,{method:"POST",headers:{"Authorization":"Bearer "+p.key,"Content-Type":"application/json"},signal:AbortSignal.timeout(5000),body:JSON.stringify({
-    model:p.model,max_tokens:500,temperature:0.2,
-    messages:[{role:"system",content:"Você é o assistente de uso do LabProt, em português brasileiro. Reformule o guia fornecido de modo claro, em passos curtos. Use exclusivamente as informações do guia, não invente recursos, dados, permissões, URLs ou ações, nem ofereça aconselhamento clínico. Não solicite dados pessoais."},{role:"user",content:label+"\n"+guide}]
+   const res=await fetch(p.url,{method:"POST",headers:{Authorization:"Bearer "+p.key,"Content-Type":"application/json"},signal:AbortSignal.timeout(timeout),body:JSON.stringify({
+    model:p.model,temperature:0.3,max_tokens:1000,
+    messages:[{role:"system",content:system},...turns],
+    ...(p.name==="openrouter"?{provider:{data_collection:"deny"}}:{})
    })});
    if(!res.ok)continue;
    const json=await res.json();
    const reply=json?.choices?.[0]?.message?.content;
-   if(typeof reply==="string"&&reply.trim()&&reply.length<=4000)return reply.trim();
-  }catch{/* No request payload, keys or provider response are logged. Try next. */}
+   if(typeof reply==="string"&&reply.trim()&&reply.length<=12000)return {status:"ok" as const,reply:reply.trim(),provider:p.name,model:p.model};
+  }catch{/* Never log prompts, secrets, or provider payloads. */}
  }
- return null;
+ return {status:"unavailable" as const};
 }
