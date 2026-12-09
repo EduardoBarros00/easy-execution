@@ -1,4 +1,4 @@
-import { useEffect,useRef,useState } from "react";
+import { lazy,Suspense,useEffect,useRef,useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { usePortalReady } from "@/hooks/use-portal-ready";
 import { recordLogin } from "@/lib/admin-users.functions";
@@ -10,9 +10,10 @@ import { Label } from "@/components/ui/label";
 import { Card,CardContent,CardHeader,CardTitle,CardDescription } from "@/components/ui/card";
 import { DentalMark } from "@/components/dental-mark";
 import { toast } from "sonner";
-import { EmployeePortal } from "@/components/employee-portal";
+
 import { brazilUF } from "@/lib/requested-city";
-import { DevPortal } from "@/components/dev-portal";
+const EmployeePortal=lazy(()=>import("@/components/employee-portal").then(m=>({default:m.EmployeePortal})));
+const DevPortal=lazy(()=>import("@/components/dev-portal").then(m=>({default:m.DevPortal})));
 
 // A stalled preview-auth broker or network request must not leave the UI
 // waiting indefinitely. The deadline never grants access.
@@ -99,7 +100,7 @@ export function AccessGateway({mode}:{mode:AccessRole}) {
     finally{setBusy(false);}
   }
   async function leave(){const {error}=await supabase.auth.signOut();if(error){toast.error(error.message);return;}window.location.replace(mode==="dev"?"/dev":"/");}
-  if(!checking&&!issue&&signed&&access?.role===mode&&access.status==="approved"&&userId&&mode!=="admin"&&(mode==="dev"||portalReady))return <div className={mode==="dev"?"dark min-h-screen bg-background text-foreground p-4 md:p-8":"employee-clinical employee-shell employee-photo-shell min-h-screen bg-background p-4 md:p-8"}>{mode==="employee"&&<div className="employee-photo-backdrop no-print" aria-hidden="true"><img src="https://images.pexels.com/photos/5355858/pexels-photo-5355858.jpeg?cs=srgb&dl=pexels-tima-miroshnichenko-5355858.jpg&fm=jpg" alt="" referrerPolicy="no-referrer" decoding="async" onError={e=>{e.currentTarget.hidden=true;}}/></div>}<div className="mx-auto max-w-6xl space-y-5"><header className="flex items-center justify-between"><div><h1 className="text-2xl font-bold">{titles[mode]}</h1><p className="text-sm text-muted-foreground">LabProt</p></div><Button variant="outline" onClick={()=>void leave()}>Sair</Button></header>{mode==="dev"?<DevPortal key={userId} userId={userId}/>:<EmployeePortal key={userId+":"+(access.cityId??"none")} userId={userId} cityId={access.cityId}/>}</div></div>;
+  if(!checking&&!issue&&signed&&access?.role===mode&&access.status==="approved"&&userId&&mode!=="admin"&&(mode==="dev"||portalReady))return <div className={mode==="dev"?"dark min-h-screen bg-background text-foreground p-4 md:p-8":"employee-clinical employee-shell employee-photo-shell min-h-screen bg-background p-4 md:p-8"}>{mode==="employee"&&<div className="employee-photo-backdrop no-print" aria-hidden="true"><img src="https://images.pexels.com/photos/5355858/pexels-photo-5355858.jpeg?cs=srgb&dl=pexels-tima-miroshnichenko-5355858.jpg&fm=jpg" alt="" referrerPolicy="no-referrer" decoding="async" fetchPriority="low" onError={e=>{e.currentTarget.hidden=true;}}/></div>}<div className="mx-auto max-w-6xl space-y-5"><header className="flex items-center justify-between"><div><h1 className="text-2xl font-bold">{titles[mode]}</h1><p className="text-sm text-muted-foreground">LabProt</p></div><Button variant="outline" onClick={()=>void leave()}>Sair</Button></header><Suspense fallback={<div role="status" className="space-y-3 rounded-xl border bg-card p-5"><p>Carregando painel autorizado…</p><div aria-hidden="true" className="h-16 animate-pulse rounded-lg bg-muted"/><div aria-hidden="true" className="h-24 animate-pulse rounded-lg bg-muted"/></div>}>{mode==="dev"?<DevPortal key={userId} userId={userId}/>:<EmployeePortal key={userId+":"+(access.cityId??"none")} userId={userId} cityId={access.cityId}/>}</Suspense></div></div>;
   return <div className={(mode==="employee"?"employee-clinical employee-shell ":"")+"flex min-h-screen items-center justify-center bg-background p-5"}>
     <Card className="w-full max-w-md">
       <CardHeader><div className="mb-3 flex items-center gap-3"><DentalMark className={mode==="employee"?"employee-brand h-12 w-12":"h-12 w-12"}/><div className="font-bold">LabProt</div></div><CardTitle>{titles[mode]}</CardTitle><CardDescription>{mode==="dev"?"Acesso técnico exclusivo":mode==="admin"?"Acesso exclusivo da administração":"Solicite acesso ou entre na sua conta."}</CardDescription></CardHeader>

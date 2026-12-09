@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from "react";
+import {lazy,Suspense,useEffect,useMemo,useRef,useState} from "react";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {supabase} from "@/integrations/supabase/client";
 import {Button} from "@/components/ui/button";
@@ -9,7 +9,7 @@ import {ClipboardPlus,History,MessageCircle,Search,RefreshCw,ChevronRight,ArrowL
 import {toast} from "sonner";
 import {FloatingSupport} from "@/components/floating-support";
 import {LabProtAssistant} from "@/components/labprot-assistant";
-import {EmployeePatients,type OperationalPatient} from "@/components/employee-patients";
+import type {OperationalPatient} from "@/components/employee-patients";
 import {Users,Bell,Save} from "lucide-react";
 import {ProductionProgress,productionLabel,type Production} from "@/components/employee-production";
 import {Activity,CalendarDays} from "lucide-react";
@@ -18,6 +18,7 @@ type MunicipalOptions={city_id:string;city_name:string;uf:string;dentists:string
 type Status="submitted"|"converted"|"rejected"|"cancelled"|"superseded";
 type PatientDetails={patient_birth_date:string|null;patient_document:string|null;patient_cns:string|null;patient_sex:string|null};
 type Intake=PatientDetails&{reviewed_at?:string|null;archived_at?:string|null;replacement_batch_id?:string|null;correction_requested_at?:string|null;correction_resolved_at?:string|null;id:string;batch_id:string;patient_name:string;health_unit:string;dentist_name:string;procedure_name:string;attendance_date:string;notes:string;status:Status;created_at:string};
+const EmployeePatients=lazy(()=>import("@/components/employee-patients").then(m=>({default:m.EmployeePatients})));
 type Draft={patient_birth_date:string;patient_document:string;patient_cns:string;patient_sex:string;patient_name:string;health_unit:string;dentist_name:string;attendance_date:string;notes:string};
 type SavedDraft={batch_id:string;revision:string;updated_at:string;payload:{draft:Partial<Draft>;selected:string[];step:number}};
 type Notice={event_id:string;batch_id:string;occurred_at:string;title:string;seen:boolean};
@@ -50,7 +51,7 @@ export function EmployeePortal({userId,cityId,preview=false}:{userId:string;city
  const supportLock=useRef(false),supportSequence=useRef(0);
  async function contactForBatch(batch:string){if(supportLock.current)return;if(preview){setSupportOpen(true);toast.info("Simulação: nenhum chamado real criado.");return;}supportLock.current=true;setSupportBusy(true);try{const {data,error}=await db.rpc("labpro_employee_support_ticket",{target_batch:batch});if(error||typeof data!=="string")throw Error("Não foi possível abrir o chamado vinculado.");setSupportTarget({id:data,request:++supportSequence.current});setSupportOpen(true);}catch(e){toast.error(e instanceof Error?e.message:"Suporte indisponível.");}finally{supportLock.current=false;setSupportBusy(false);}}
  const supportMenuRef=useRef<HTMLButtonElement>(null);
- const supportUnread=useQuery({queryKey:["support-unread",userId],enabled:!preview,queryFn:async()=>{const {data,error}=await (supabase as any).rpc("labpro_support_unread_count");if(error)throw error;return Number(data)||0;},refetchInterval:5000,retry:false,gcTime:0});
+ const supportUnread=useQuery({queryKey:["support-unread",userId],enabled:!preview,queryFn:async()=>{const {data,error}=await (supabase as any).rpc("labpro_support_unread_count");if(error)throw error;return Number(data)||0;},refetchInterval:30000,staleTime:15000,retry:false,gcTime:0});
  const unseen=!preview&&!supportUnread.isError?(supportUnread.data??0):0;
  const [step,setStep]=useState(1),[procedureSearch,setProcedureSearch]=useState(""),[period,setPeriod]=useState<"all"|"today"|"week"|"month"|"custom">("all");
  const [draft,setDraft]=useState<Draft>(empty),[selected,setSelected]=useState<string[]>([]);
@@ -62,7 +63,7 @@ export function EmployeePortal({userId,cityId,preview=false}:{userId:string;city
  const [draftBusy,setDraftBusy]=useState(false),[activeDraft,setActiveDraft]=useState<{batch_id:string;revision:string}|null>(null);
  const draftLock=useRef(false);
  const saved=useQuery({queryKey:["employee-draft",userId,cityId],enabled:!preview&&!!cityId,queryFn:async()=>{const {data,error}=await db.rpc("labpro_employee_draft",{operation:"read"});if(error)throw Error("Rascunho indisponível");return data as SavedDraft|null;},retry:false,gcTime:0,staleTime:0});
- const inbox=useQuery({queryKey:["employee-inbox",userId,cityId,noticePage],enabled:!preview&&!!cityId,queryFn:async()=>{const {data,error}=await db.rpc("labpro_employee_inbox",{page_number:noticePage});if(error)throw Error("Notificações indisponíveis");return data as Inbox;},retry:false,gcTime:0,refetchInterval:15000});
+ const inbox=useQuery({queryKey:["employee-inbox",userId,cityId,noticePage],enabled:!preview&&!!cityId,queryFn:async()=>{const {data,error}=await db.rpc("labpro_employee_inbox",{page_number:noticePage});if(error)throw Error("Notificações indisponíveis");return data as Inbox;},retry:false,gcTime:0,staleTime:15000,refetchInterval:tab==="notices"?30000:60000});
  const [demo,setDemo]=useState<Intake[]>([sample]);
  const [page,setPage]=useState(0),[search,setSearch]=useState(""),[filter,setFilter]=useState<"all"|Status>("all");
  const [fromDate,setFromDate]=useState(""),[toDate,setToDate]=useState(""),[exactBatch,setExactBatch]=useState<string|null>(null);
@@ -80,7 +81,7 @@ export function EmployeePortal({userId,cityId,preview=false}:{userId:string;city
   const options=data as MunicipalOptions;
   if(!options||options.city_id!==cityId||!Array.isArray(options.units)||!Array.isArray(options.dentists)||!Array.isArray(options.procedures))throw new Error("Município não confirmado. Atualize a sessão.");
   return options;
- },retry:false,refetchInterval:10000,gcTime:0});
+ },retry:false,refetchInterval:300000,staleTime:300000,gcTime:300000});
  const catalogReady=preview||!!cityId&&!catalog.isError&&catalog.data?.city_id===cityId;
  const procedures=preview?demoProcedures:(catalogReady?catalog.data?.procedures??[]:[]).map(name=>({name,label:demoProcedures.find(p=>p.name===name)?.label??"Procedimento cadastrado no município"}));
  const isOperational=tab==="production"||tab==="agenda";
@@ -89,21 +90,23 @@ export function EmployeePortal({userId,cityId,preview=false}:{userId:string;city
  const dateRange=(()=>{if(tab!=="history"||period==="all")return {from:null,to:null};if(period==="custom")return {from:fromDate||null,to:toDate||null};const d=new Date();if(period==="week")d.setDate(d.getDate()-6);if(period==="month")d.setDate(1);return {from:[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-"),to:day};})();
  const datesValid=!dateRange.from||!dateRange.to||dateRange.from<=dateRange.to;
  const params={view_mode:mode,search_text:(isOperational?debounced.production:tab==="history"?debounced.history:"").trim().slice(0,150),intake_status:tab==="history"?filter:"all",production_status:tab==="production"?productionFilter:"all",date_from:dateRange.from,date_to:dateRange.to,page_number:tab==="home"||tab==="new"?0:page,exact_batch:tab==="history"?exactBatch:null};
- const q=useQuery({queryKey:["my-intakes",userId,cityId,params],enabled:!preview&&!!cityId&&datesValid,queryFn:async()=>{
-  const {data,error}=await db.rpc("labpro_employee_search_page",params);
+ const recordsActive=tab==="home"||tab==="history"||isOperational;
+ const q=useQuery({queryKey:["my-intakes",userId,cityId,params],enabled:!preview&&!!cityId&&datesValid&&recordsActive,queryFn:async({signal})=>{
+  const {data,error}=await db.rpc("labpro_employee_search_page",params).abortSignal(signal);
   if(error)throw new Error("Consulta indisponível.");
   if(!data||!Array.isArray(data.rows)||!Array.isArray(data.production)||typeof data.total!=="number"||!data.summary)throw new Error("Resposta inválida.");
   return data as {rows:Intake[];production:Production[];summary:Overview["summary"];total:number};
- },refetchInterval:15000,retry:false,gcTime:0});
+ },refetchInterval:recordsActive?30000:false,staleTime:15000,retry:false,gcTime:0});
  const rows=preview?demo:(!cityId||q.isError||!datesValid?[]:q.data?.rows??[]);
- const overview={...q,data:q.data?{summary:q.data.summary,production:q.data.production}:undefined};
+ const overviewData=useMemo(()=>q.data?{summary:q.data.summary,production:q.data.production}:undefined,[q.data]);
+ const overview={...q,data:overviewData};
  const production=q.isError||!datesValid?[]:q.data?.production??[];
  const operational=production.map(item=>({item,intake:rows.find(r=>r.id===item.id)})).filter(x=>x.intake);
  const total=q.data?.total??0;
  const lastPage=Math.max(0,Math.ceil(total/10)-1);
  useEffect(()=>{if(q.data&&!q.isError&&page>lastPage&&tab!=="home"&&tab!=="new")setPage(lastPage);},[q.data,q.isError,page,lastPage,tab]);
  const pagination=!preview&&total>0?<div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"><p className="text-sm text-muted-foreground">Página {page+1} de {lastPage+1} · {total} atendimento(s)</p><div className="flex gap-2"><Button type="button" variant="outline" disabled={page===0||q.isFetching} onClick={()=>setPage(p=>Math.max(0,p-1))}>Anterior</Button><Button type="button" variant="outline" disabled={page>=lastPage||q.isFetching} onClick={()=>setPage(p=>p+1)}>Próxima</Button></div></div>:null;
- function refreshProduction(){void qc.invalidateQueries({queryKey:["my-intakes",userId]});void qc.invalidateQueries({queryKey:["employee-overview",userId]});}
+ function refreshProduction(){void qc.invalidateQueries({queryKey:["my-intakes",userId]});void qc.invalidateQueries({queryKey:["employee-inbox",userId,cityId]});}
  async function startOrders(batch:string){if(preview){toast.info("Simulação: nenhuma ordem real criada.");return;}const {error}=await db.rpc("labpro_employee_start_orders",{target_batch:batch});if(error)throw new Error("Atendimento salvo. Não foi possível gerar a OS; tente em Meus atendimentos.");}
  async function activateOrders(batch:string){if(lock.current||busy)return;lock.current=true;setBusy(true);try{await startOrders(batch);if(!preview)toast.success("Ordens encaminhadas à produção.");}catch(e){toast.error(e instanceof Error?e.message:"Falha ao iniciar produção.");}finally{lock.current=false;setBusy(false);refreshProduction();}}
  const recent=rows.filter(r=>r.reviewed_at||r.archived_at||r.correction_resolved_at).slice().sort((a,b)=>(b.correction_resolved_at||b.archived_at||b.reviewed_at||"").localeCompare(a.correction_resolved_at||a.archived_at||a.reviewed_at||"")).slice(0,5);
@@ -245,7 +248,7 @@ export function EmployeePortal({userId,cityId,preview=false}:{userId:string;city
  {tab!=="new"&&(hasDraft||pending)&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm"><span>{pending?"Envio aguardando confirmação.":"Você tem um atendimento não enviado nesta sessão."}</span><Button size="sm" onClick={()=>go("new")}>Continuar preenchimento</Button></div>}
  {!preview&&saved.data&&!editing&&<div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3 text-sm"><div><strong>Rascunho salvo</strong><p className="text-xs text-muted-foreground">Último salvamento: {new Date(saved.data.updated_at).toLocaleString("pt-BR")}</p></div><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" size="sm" disabled={busy||!!pending||draftBusy} onClick={restoreDraft}>Recuperar rascunho</Button><Button type="button" variant="ghost" size="sm" disabled={busy||!!pending||draftBusy} onClick={()=>void deleteDraft()}>Excluir rascunho</Button></div></div>}
  {tab==="notices"&&<Card><CardHeader><CardTitle>Central de notificações</CardTitle><p className="text-sm text-muted-foreground">Atualizações dos seus atendimentos nos últimos 90 dias.</p></CardHeader><CardContent className="space-y-3">{preview?<p>Simulação: nenhuma notificação real.</p>:inbox.isError?<div role="alert">Não foi possível consultar as notificações. <Button variant="outline" size="sm" onClick={()=>void inbox.refetch()}>Tentar novamente</Button></div>:inbox.isPending?<p role="status">Carregando…</p>:<><p className="text-sm text-muted-foreground">{inbox.data?.unread??0} não lida(s) · {inbox.data?.total??0} atualização(ões)</p>{inbox.data?.rows.length===0&&<p className="rounded-lg border p-4 text-sm">Nenhuma atualização encontrada.</p>}{inbox.data?.rows.map(n=><article key={n.event_id} className={"flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 "+(n.seen?"":"bg-secondary/40 border-primary/30")}><div><strong>{n.title}</strong><p className="text-xs text-muted-foreground">{new Date(n.occurred_at).toLocaleString("pt-BR")} · {n.seen?"Lida":"Não lida"}</p></div><div className="flex flex-wrap gap-2">{!n.seen&&<Button size="sm" variant="outline" disabled={noticeBusy} onClick={()=>void readNotice(n,false)}>Marcar como lida</Button>}<Button size="sm" disabled={noticeBusy} onClick={()=>void readNotice(n,true)}>Ver atendimento</Button></div></article>)}<div className="flex justify-between gap-2"><Button variant="outline" disabled={noticePage===0||inbox.isFetching} onClick={()=>setNoticePage(p=>Math.max(0,p-1))}>Anterior</Button><Button variant="outline" disabled={(noticePage+1)*20>=(inbox.data?.total??0)||inbox.isFetching} onClick={()=>setNoticePage(p=>p+1)}>Próxima</Button></div></>}</CardContent></Card>}
- {tab==="patients"&&<EmployeePatients userId={userId} cityId={cityId} preview={preview} onUse={usePatient}/>}
+ {tab==="patients"&&<Suspense fallback={<Card><CardContent className="space-y-3 p-5" role="status"><p>Carregando pacientes…</p><div aria-hidden="true" className="h-10 animate-pulse rounded bg-muted"/><div aria-hidden="true" className="h-20 animate-pulse rounded bg-muted"/></CardContent></Card>}><EmployeePatients userId={userId} cityId={cityId} preview={preview} onUse={usePatient}/></Suspense>}
  {tab==="home"&&<div className="space-y-5">
  <div className="grid gap-3 md:grid-cols-2"><Card className="border-primary/40 bg-secondary/50"><CardContent className="flex h-full flex-col items-start gap-3 p-5"><div className="rounded-xl bg-primary/10 p-3 text-primary"><ClipboardPlus className="h-6 w-6"/></div><h3 className="text-lg font-semibold">Registrar atendimento odontológico</h3><p className="text-sm text-muted-foreground">Preencha os dados do paciente, escolha a unidade e os procedimentos, confira e inicie a produção.</p><Button className="mt-auto w-full sm:w-auto" onClick={()=>go("new")}>{hasDraft||pending?"Continuar atendimento":"Começar atendimento"}<ChevronRight className="ml-1 h-4 w-4"/></Button></CardContent></Card><Card><CardContent className="flex h-full flex-col items-start gap-3 p-5"><div className="rounded-xl bg-muted p-3 text-primary"><History className="h-6 w-6"/></div><h3 className="text-lg font-semibold">Consultar atendimentos</h3><p className="text-sm text-muted-foreground">Encontre um paciente pelo nome, confira os procedimentos enviados e acompanhe e atualize a produção.</p><Button variant="outline" className="mt-auto w-full sm:w-auto" onClick={()=>openHistory()}>Consultar atendimentos<ChevronRight className="ml-1 h-4 w-4"/></Button></CardContent></Card></div>
  <section aria-label="Resumo dos registros" className="space-y-2"><h3 className="font-semibold">Acompanhamento dos procedimentos</h3><div className="grid grid-cols-1 gap-2 sm:grid-cols-3">{(["submitted","converted","rejected"] as Status[]).map(s=><button type="button" key={s} onClick={()=>openHistory(s)} className="flex items-center justify-between gap-3 rounded-xl border bg-card p-4 text-left hover:border-primary focus-visible:ring-2 focus-visible:ring-primary"><div><span className="block text-xs text-muted-foreground">{statusLabel[s]}</span><span className="block text-2xl font-bold">{preview?counts[s]:overview.isPending||overview.isError||!overview.data?"—":overview.data.summary[s]}</span></div><span className={"rounded-lg border p-2 "+statusStyle[s]}>{s==="submitted"?<Clock className="h-5 w-5"/>:s==="converted"?<CheckCircle2 className="h-5 w-5"/>:<Info className="h-5 w-5"/>}</span></button>)}</div><p className="text-xs text-muted-foreground">Total de procedimentos do seu município e da sua conta. Clique para consultar.</p></section>

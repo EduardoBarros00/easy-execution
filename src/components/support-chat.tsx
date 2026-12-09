@@ -23,24 +23,24 @@ export function SupportChat({userId,mode,compact=false,visible=true,onMinimize,r
  const requestedId=mode==="requester"?requestedTicket?.id??"":"";
  const ticketKey=[...tk,ticketLimit,requestedId];
  const handled=useRef(0);
- const tickets=useQuery({queryKey:ticketKey,queryFn:async()=>{
+ const tickets=useQuery({queryKey:ticketKey,enabled:visible,queryFn:async({signal})=>{
   let query=db.from("labpro_support_tickets").select("id,requester_id,subject,status,created_at,intake_batch_id");
   if(mode==="requester")query=query.eq("requester_id",userId);
-  const {data,error}=await query.order("created_at",{ascending:false}).order("id",{ascending:false}).limit(ticketLimit);
+  const {data,error}=await query.order("created_at",{ascending:false}).order("id",{ascending:false}).limit(ticketLimit).abortSignal(signal);
   if(error)throw new Error(error.message);const list=(data??[]) as Ticket[];
-  if(requestedId&&!list.some(t=>t.id===requestedId)){const {data:extra,error:extraError}=await db.from("labpro_support_tickets").select("id,requester_id,subject,status,created_at,intake_batch_id").eq("requester_id",userId).eq("id",requestedId).maybeSingle();if(extraError)throw Error("Chamado indisponível");if(extra)list.unshift(extra as Ticket);}
+  if(requestedId&&!list.some(t=>t.id===requestedId)){const {data:extra,error:extraError}=await db.from("labpro_support_tickets").select("id,requester_id,subject,status,created_at,intake_batch_id").eq("requester_id",userId).eq("id",requestedId).maybeSingle().abortSignal(signal);if(extraError)throw Error("Chamado indisponível");if(extra)list.unshift(extra as Ticket);}
   return list;
- },refetchInterval:5000,retry:false,gcTime:0});
+ },refetchInterval:visible?(connection==="live"?60000:15000):false,staleTime:0,retry:false,gcTime:0});
  const rows=tickets.isError?[]:tickets.data??[];
- const accounts=useQuery({queryKey:["support-owner-accounts",userId],enabled:mode==="dev",queryFn:async()=>{
+ const accounts=useQuery({queryKey:["support-owner-accounts",userId],enabled:mode==="dev"&&visible,queryFn:async()=>{
   const {data,error}=await db.rpc("labpro_owner_accounts");if(error)throw new Error(error.message);return data as Account[];
  },retry:false,gcTime:0});
  const nameFor=(t:Ticket)=>mode==="requester"?"Suporte LabProt":accounts.data?.find(a=>a.user_id===t.requester_id)?.full_name||"Usuário "+t.requester_id.slice(0,8);
  const current=rows.find(t=>t.id===ticket);
- const messages=useQuery({queryKey:[...mk,limit],enabled:!!ticket&&!!current,queryFn:async()=>{
-  const {data,error}=await db.from("labpro_support_messages").select("id,sender_id,body,created_at").eq("ticket_id",ticket).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(limit);
+ const messages=useQuery({queryKey:[...mk,limit],enabled:visible&&!!ticket&&!!current,queryFn:async({signal})=>{
+  const {data,error}=await db.from("labpro_support_messages").select("id,sender_id,body,created_at").eq("ticket_id",ticket).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(limit).abortSignal(signal);
   if(error)throw new Error(error.message);return (data as Message[]).reverse();
- },refetchInterval:5000,retry:false,gcTime:0});
+ },refetchInterval:visible?(connection==="live"?60000:15000):false,staleTime:0,retry:false,gcTime:0});
  const thread=messages.isError?[]:messages.data??[];
  const draftKey=ticket||"new",body=drafts[draftKey]??"";
  const updateBody=(v:string)=>setDrafts(old=>({...old,[draftKey]:v}));
@@ -52,13 +52,14 @@ export function SupportChat({userId,mode,compact=false,visible=true,onMinimize,r
   else setNewChat(true);
  },[mode,ticket,newChat,tickets.data,tickets.isPending,tickets.isError,requestedTicket]);
  useEffect(()=>{
+  if(!visible){setConnection("connecting");return;}
   const channel=supabase.channel("labpro-support-"+userId+"-"+mode)
    .on("postgres_changes",{event:"INSERT",schema:"public",table:"labpro_support_tickets"},()=>void qc.invalidateQueries({queryKey:["support-tickets",userId,mode]}))
    .on("postgres_changes",{event:"UPDATE",schema:"public",table:"labpro_support_tickets"},()=>void qc.invalidateQueries({queryKey:["support-tickets",userId,mode]}))
    .on("postgres_changes",{event:"INSERT",schema:"public",table:"labpro_support_messages"},()=>void qc.invalidateQueries({queryKey:["support-messages",userId]}))
-   .subscribe(s=>setConnection(s==="SUBSCRIBED"?"live":"poll"));
+   .subscribe(s=>{setConnection(s==="SUBSCRIBED"?"live":"poll");if(s==="SUBSCRIBED"){void qc.invalidateQueries({queryKey:["support-tickets",userId,mode]});void qc.invalidateQueries({queryKey:["support-messages",userId]});}});
   return ()=>{void supabase.removeChannel(channel);};
- },[userId,mode,qc]);
+ },[userId,mode,qc,visible]);
  const acknowledged=useRef("");
  const incomingIds=thread.filter(m=>m.sender_id!==userId).map(m=>m.id);
  const signature=ticket+":"+incomingIds.join(",");
@@ -151,7 +152,7 @@ export function SupportChat({userId,mode,compact=false,visible=true,onMinimize,r
     <div className="shrink-0 border-t bg-card p-3">
      {failure&&<p role="alert" className="mb-2 text-sm text-destructive">{failure}</p>}
      {composing?<form onSubmit={e=>{e.preventDefault();void send();}}><div className="flex items-end gap-2"><textarea aria-label="Digite sua mensagem" className="min-h-12 max-h-32 flex-1 resize-y rounded-xl border bg-background p-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" rows={2} maxLength={4000} value={body} disabled={busy} placeholder="Digite sua mensagem…" onChange={e=>updateBody(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}}/><Button type="submit" aria-label="Enviar mensagem" className="h-12 w-12 shrink-0 rounded-full p-0" disabled={busy||!body.trim()}><Send className="h-5 w-5"/></Button></div><div className="mt-2 flex flex-wrap justify-between gap-1 text-[11px] text-muted-foreground"><span>Não envie senhas ou informações de pacientes.</span><span>{busy?"Enviando…":body.length+"/4000"}</span></div></form>:current?.status==="closed"&&mode==="requester"?<div className="flex flex-wrap items-center justify-between gap-2 text-sm"><p>Esta conversa foi encerrada.</p><Button onClick={start} disabled={busy||!ready}>Conversar novamente</Button></div>:<p className="text-sm text-muted-foreground">{current?.status==="closed"?"Conversa encerrada. Histórico preservado.":"Selecione uma conversa para continuar."}</p>}
-     <p className="mt-2 text-[11px] text-muted-foreground">{connection==="live"?"Atualização em tempo real conectada":"Atualização automática a cada 5 segundos"}{compact?"":" · Não indica que o suporte está online."}</p>
+     <p className="mt-2 text-[11px] text-muted-foreground">{connection==="live"?"Atualização em tempo real conectada":"Atualização automática a cada 15 segundos"}{compact?"":" · Não indica que o suporte está online."}</p>
     </div>
    </div>
   </div>

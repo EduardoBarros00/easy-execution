@@ -14,7 +14,7 @@ export function EmployeePatients({userId,cityId,preview,onUse}:{userId:string;ci
  const db=supabase as any,qc=useQueryClient();
  const [term,setTerm]=useState(""),[needle,setNeedle]=useState(""),[page,setPage]=useState(0),[form,setForm]=useState<Form|null>(null),[busy,setBusy]=useState(false),[failure,setFailure]=useState("");
  const lock=useRef(false);
- const q=useQuery({queryKey:["employee-patients",userId,cityId,needle,page],enabled:!preview&&!!cityId&&needle.length>=3,queryFn:async()=>{const {data,error}=await db.rpc("labpro_employee_patients",{search_text:needle,page_number:page});if(error||!data||!Array.isArray(data.rows))throw Error("Consulta indisponível");return data as {total:number;rows:OperationalPatient[]};},retry:false,gcTime:0});
+ const q=useQuery({queryKey:["employee-patients",userId,cityId,needle,page],enabled:!preview&&!!cityId&&needle.length>=3,queryFn:async({signal})=>{const {data,error}=await db.rpc("labpro_employee_patients",{search_text:needle,page_number:page}).abortSignal(signal);if(error||!data||!Array.isArray(data.rows))throw Error("Consulta indisponível");return data as {total:number;rows:OperationalPatient[]};},retry:false,gcTime:0});
  const last=Math.max(0,Math.ceil((q.data?.total??0)/15)-1);
  useEffect(()=>{if(q.data&&page>last)setPage(last);},[q.data,page,last]);
  function edit(p:OperationalPatient){setFailure("");setForm({id:p.id,version:p.updated_at,name:p.full_name,birth:p.birth_date??"",document:p.document??""});}
