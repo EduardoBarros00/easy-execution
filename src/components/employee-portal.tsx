@@ -8,6 +8,7 @@ import {Card,CardHeader,CardTitle,CardContent} from "@/components/ui/card";
 import {ClipboardPlus,History,MessageCircle,Search,RefreshCw,ChevronRight,ArrowLeft,Home,MapPin,CheckCircle2,Clock,Info} from "lucide-react";
 import {toast} from "sonner";
 import {FloatingSupport} from "@/components/floating-support";
+import {LabProtAssistant} from "@/components/labprot-assistant";
 const demoProcedures=[{name:"PT superior",label:"Prótese total superior"},{name:"PT inferior",label:"Prótese total inferior"},{name:"PPR superior",label:"Prótese parcial removível superior"},{name:"PPR inferior",label:"Prótese parcial removível inferior"},{name:"Reembasamento",label:"Ajuste da base da prótese"},{name:"Conserto de prótese",label:"Reparo"},{name:"Acrilização",label:"Acrilização"},{name:"Outro",label:"Descrever nas observações"}];
 type MunicipalOptions={city_id:string;city_name:string;uf:string;dentists:string[];units:string[];procedures:string[]};
 type Status="submitted"|"converted"|"rejected"|"cancelled"|"superseded";
@@ -226,5 +227,6 @@ export function EmployeePortal({userId,cityId,preview=false}:{userId:string;city
  <p className="text-xs text-muted-foreground">{rows.length} procedimento(s) carregado(s). A busca e os filtros se aplicam a esses registros.{limit>=1000?" Limite de consulta: 1.000 procedimentos.":""}</p>
  </CardContent></Card>}
  <FloatingSupport key={userId} userId={userId} preview={preview} open={supportOpen} onOpenChange={setSupportOpen}/>
+ {!preview&&<LabProtAssistant key={"assistant:"+userId} portal="employee" page={tab} onNavigate={target=>{if(target==="home"||target==="new"||target==="history"||target==="support")go(target);}}/>}
  </div>;
 }
