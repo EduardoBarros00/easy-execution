@@ -201,13 +201,13 @@
   height: 100%;
   object-fit: cover;
   object-position: center 46%;
-  opacity: .25;
+  opacity: .70;
 }
 .employee-photo-backdrop::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(100deg, rgba(247,252,255,.72), rgba(247,252,255,.25));
+  background: linear-gradient(100deg, rgba(247,252,255,.34), rgba(247,252,255,.12));
 }
 .employee-photo-shell .employee-photo-content {
   background: transparent;
@@ -218,7 +218,7 @@
 @media (max-width: 640px) {
   .employee-photo-backdrop img {
     object-position: 43% center;
-    opacity: .19;
+    opacity: .55;
   }
 }
 @media print {
