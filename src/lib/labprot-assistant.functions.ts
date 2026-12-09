@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { guides, matchGuide } from "./labprot-assistant-guide.server";
-import { converse,providerConfiguration } from "./labprot-assistant-provider.server";
+import { converse,providerConfiguration,testProvider } from "./labprot-assistant-provider.server";
 import { containsSensitiveText,safeText } from "./labprot-assistant-privacy";
 
 const requestSchema=z.object({
@@ -87,4 +87,19 @@ export const getLabProtAIStatus=createServerFn({method:"GET"})
   const p=profile.data;
   if(context.claims.aal!=="aal2"||access.error||profile.error||auth.error||!auth.data.user?.email_confirmed_at||auth.data.user.id!==context.userId||access.data?.access_role!=="dev"||access.data?.approval_status!=="approved"||!p?.active||(p.access_expires_at&&new Date(p.access_expires_at).getTime()<=Date.now()))throw new Error("Acesso não autorizado.");
   return providerConfiguration();
+ });
+
+export const testLabProtAIProvider=createServerFn({method:"POST"})
+ .middleware([requireSupabaseAuth])
+ .inputValidator((data:unknown)=>z.object({provider:z.enum(["groq","gemini","openrouter"])}).parse(data))
+ .handler(async({context,data})=>{
+  const db=context.supabase as any;
+  const [access,profile,auth]=await Promise.all([
+   db.from("labpro_access").select("access_role,approval_status").eq("user_id",context.userId).maybeSingle(),
+   db.from("profiles").select("active,access_expires_at").eq("id",context.userId).maybeSingle(),
+   context.supabase.auth.getUser()
+  ]);
+  const p=profile.data;
+  if(context.claims.aal!=="aal2"||access.error||profile.error||auth.error||!auth.data.user?.email_confirmed_at||auth.data.user.id!==context.userId||access.data?.access_role!=="dev"||access.data?.approval_status!=="approved"||!p?.active||(p.access_expires_at&&new Date(p.access_expires_at).getTime()<=Date.now()))throw new Error("Acesso não autorizado.");
+  return testProvider(context.userId,data.provider);
  });

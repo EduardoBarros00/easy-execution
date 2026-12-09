@@ -16,37 +16,72 @@ function admit(id:string){
 }
 function providers():Provider[]{
  return [
- {name:"groq",url:"https://api.groq.com/openai/v1/chat/completions",key:process.env.LABPRO_GROQ_API_KEY,model:process.env.LABPRO_GROQ_MODEL||"openai/gpt-oss-20b"},
- {name:"gemini",url:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",key:process.env.LABPRO_GEMINI_API_KEY,model:process.env.LABPRO_GEMINI_MODEL||"gemini-2.5-flash"},
- {name:"openrouter",url:"https://openrouter.ai/api/v1/chat/completions",key:process.env.LABPRO_OPENROUTER_API_KEY,model:process.env.LABPRO_OPENROUTER_MODEL||"openrouter/free"}
+ {name:"groq",url:"https://api.groq.com/openai/v1/chat/completions",key:process.env.LABPRO_GROQ_API_KEY?.trim(),model:process.env.LABPRO_GROQ_MODEL||"openai/gpt-oss-20b"},
+ {name:"gemini",url:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",key:process.env.LABPRO_GEMINI_API_KEY?.trim(),model:process.env.LABPRO_GEMINI_MODEL?.trim()||"gemini-3.5-flash-lite"},
+ {name:"openrouter",url:"https://openrouter.ai/api/v1/chat/completions",key:process.env.LABPRO_OPENROUTER_API_KEY?.trim(),model:process.env.LABPRO_OPENROUTER_MODEL||"openrouter/free"}
  ];
 }
 export function providerConfiguration(){
  return {enabled:process.env.LABPRO_AI_ENABLED==="true",providers:providers().map(p=>({name:p.name,model:p.model,configured:!!p.key}))};
 }
+type Failure="not_configured"|"auth"|"quota"|"model"|"request"|"upstream"|"timeout"|"network"|"invalid_response"|"limited";
+type Attempt={status:"ok";reply:{answer:string;target:string|null};provider:string;model:string;elapsedMs:number}|{status:Failure;provider:string;model:string;elapsedMs:number;httpStatus?:number};
+export function classifyHttp(code:number):Failure {
+ if(code===401||code===403)return "auth";
+ if(code===402||code===429)return "quota";
+ if(code===404)return "model";
+ if(code===400||code===422)return "request";
+ return "upstream";
+}
+async function callProvider(p:Provider,system:string,turns:Turn[],timeout:number):Promise<Attempt>{
+ const start=Date.now();
+ const base=()=>({provider:p.name,model:p.model,elapsedMs:Date.now()-start});
+ if(!p.key)return {status:"not_configured",...base()};
+ const signal=AbortSignal.timeout(timeout);
+ let response:Response;
+ try{
+  response=await fetch(p.url,{method:"POST",headers:{Authorization:"Bearer "+p.key,"Content-Type":"application/json"},signal,body:JSON.stringify({
+   model:p.model,temperature:0.3,
+   ...(p.name==="groq"?{max_completion_tokens:2000}:{max_tokens:2000}),
+   messages:[{role:"system",content:system},...turns],
+   ...(p.name==="groq"&&p.model.startsWith("openai/gpt-oss-")?{reasoning_effort:"low",response_format:{type:"json_object"}}:{}),
+   ...(p.name==="gemini"&&p.model.startsWith("gemini-3")?{reasoning_effort:"low",response_format:{type:"json_object"}}:{}),
+   ...(p.name==="openrouter"?{provider:{data_collection:"deny"}}:{})
+  })});
+ }catch{return {status:signal.aborted?"timeout":"network",...base()};}
+ if(!response.ok)return {status:classifyHttp(response.status),httpStatus:response.status,...base()};
+ try{
+  const json=await response.json();
+  if(json?.error||json?.choices?.[0]?.finish_reason==="length")return {status:"invalid_response",...base()};
+  const reply=json?.choices?.[0]?.message?.content;
+  if(typeof reply!=="string"||!reply.trim()||reply.length>12000)return {status:"invalid_response",...base()};
+  const raw=reply.replace(/^\s*```(?:json)?\s*/i,"").replace(/\s*```\s*$/,"");
+  const parsed=z.object({answer:z.string().trim().min(1).max(4000),target:z.string().max(80).nullable()}).parse(JSON.parse(raw));
+  if(containsSensitiveText(parsed.answer))return {status:"invalid_response",...base()};
+  return {status:"ok",reply:parsed,...base()};
+ }catch{return {status:signal.aborted?"timeout":"invalid_response",...base()};}
+}
 export async function converse(userId:string,system:string,turns:Turn[]){
  const config=providerConfiguration();
  if(!config.enabled||!config.providers.some(p=>p.configured))return {status:"unconfigured" as const};
  if(!admit(userId))return {status:"limited" as const};
- const deadline=Date.now()+24000;
+ const deadline=Date.now()+30000;
  for(const p of providers()){
   if(!p.key)continue;
-  const timeout=Math.min(8000,deadline-Date.now());if(timeout<=0)break;
-  try{
-   const res=await fetch(p.url,{method:"POST",headers:{Authorization:"Bearer "+p.key,"Content-Type":"application/json"},signal:AbortSignal.timeout(timeout),body:JSON.stringify({
-    model:p.model,temperature:0.3,max_tokens:1000,
-    messages:[{role:"system",content:system},...turns],
-    ...(p.name==="openrouter"?{provider:{data_collection:"deny"}}:{})
-   })});
-   if(!res.ok)continue;
-   const json=await res.json();
-   const reply=json?.choices?.[0]?.message?.content;
-   if(typeof reply!=="string"||!reply.trim()||reply.length>12000)continue;
-   const raw=reply.replace(/^\s*```(?:json)?\s*/i,"").replace(/\s*```\s*$/,"");
-   const parsed=z.object({answer:z.string().trim().min(1).max(4000),target:z.string().max(80).nullable()}).parse(JSON.parse(raw));
-   if(containsSensitiveText(parsed.answer))continue;
-   return {status:"ok" as const,reply:parsed,provider:p.name,model:p.model};
-  }catch{/* Never log prompts, secrets, or provider payloads. */}
+  const timeout=Math.min(12000,deadline-Date.now());if(timeout<=0)break;
+  const result=await callProvider(p,system,turns,timeout);
+  if(result.status==="ok")return result;
  }
  return {status:"unavailable" as const};
+}
+// Explicit DEV-only test; never sends free text or patient data, never returns credentials.
+export async function testProvider(userId:string,name:Provider["name"]){
+ const p=providers().find(item=>item.name===name)!;
+ if(!admit(userId))return {status:"limited" as const,provider:p.name,model:p.model,elapsedMs:0};
+ const result=await callProvider(p,'Responda somente um JSON válido, com answer igual a "Conexão confirmada" e target igual a null.',[{role:"user",content:"Teste técnico fictício de conectividade."}],12000);
+ if(result.status==="ok"){
+  const {reply,...meta}=result;
+  return reply.target===null&&reply.answer.length>0?meta:{...meta,status:"invalid_response" as const};
+ }
+ return result;
 }
