@@ -1,0 +1,2 @@
+# Etapa 18 — notificações leves
+Quando a central está fechada, consulta somente o número de eventos não lidos a cada 60s; a lista completa é consultada somente na aba Notificações. Invalidações por usuário/município preservadas. Contagem utiliza a mesma fonte de eventos e autorização que a lista. Teste de equivalência e negativa para admin executado. Nenhuma mudança nas políticas ou nos dados.
