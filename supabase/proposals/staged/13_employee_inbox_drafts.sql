@@ -73,7 +73,7 @@ BEGIN
  IF jsonb_typeof(data_payload) IS DISTINCT FROM 'object' OR octet_length(data_payload::text)>24000 OR jsonb_typeof(data_payload->'draft') IS DISTINCT FROM 'object' OR jsonb_typeof(data_payload->'selected') IS DISTINCT FROM 'array' OR jsonb_array_length(data_payload->'selected')>200 OR coalesce(data_payload->>'step','') NOT IN ('1','2','3','4') THEN RAISE EXCEPTION 'Rascunho inválido'; END IF;
  IF EXISTS(SELECT 1 FROM jsonb_object_keys(data_payload) x WHERE x NOT IN ('draft','selected','step')) THEN RAISE EXCEPTION 'Campos inválidos'; END IF;
  FOR k,v IN SELECT key,value FROM jsonb_each(data_payload->'draft') LOOP
-  IF k NOT IN ('patient_birth_date','patient_document','patient_cns','patient_sex','patient_name','health_unit','dentist_name','attendance_date','notes') OR jsonb_typeof(v)<>'string' OR length(v#>>'{}')>CASE WHEN k='notes' THEN 2000 ELSE 150 END THEN RAISE EXCEPTION 'Campo inválido'; END IF;
+  IF k NOT IN ('patient_birth_date','patient_document','patient_cns','patient_sex','patient_name','health_unit','dentist_name','attendance_date','notes') OR jsonb_typeof(v)<>'string' OR length(v#>>'{}')>(CASE WHEN k='notes' THEN 2000 ELSE 150 END) THEN RAISE EXCEPTION 'Campo inválido'; END IF;
  END LOOP;
  IF EXISTS(SELECT 1 FROM jsonb_array_elements(data_payload->'selected') x WHERE jsonb_typeof(x)<>'string' OR length(x#>>'{}')>200) THEN RAISE EXCEPTION 'Procedimento inválido'; END IF;
  INSERT INTO labpro_security.employee_drafts(user_id,city_id,payload) VALUES(actor,municipality,data_payload)
