@@ -7,24 +7,29 @@ import {Headset,MessageCircle,Send,Search,ArrowLeft,Plus,Check,LockKeyhole,Refre
 import {toast} from "sonner";
 import {SupportHours} from "@/components/support-hours";
 
-type Ticket={id:string;requester_id:string;subject:string;status:string;created_at:string};
+type Ticket={id:string;requester_id:string;subject:string;status:string;created_at:string;intake_batch_id:string|null};
 type Message={id:string;sender_id:string;body:string;created_at:string};
 type Account={user_id:string;full_name:string|null;email:string};
 const date=(v:string)=>new Date(v).toLocaleDateString("pt-BR");
 const time=(v:string)=>new Date(v).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
 const norm=(v:string)=>v.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
-export function SupportChat({userId,mode,compact=false,visible=true,onMinimize}:{userId:string;mode:"dev"|"requester";compact?:boolean;visible?:boolean;onMinimize?:()=>void}){
+export function SupportChat({userId,mode,compact=false,visible=true,onMinimize,requestedTicket}:{userId:string;mode:"dev"|"requester";compact?:boolean;visible?:boolean;onMinimize?:()=>void;requestedTicket?:{id:string;request:number}|null}){
  const db=supabase as any,qc=useQueryClient();
  const [ticket,setTicket]=useState(""),[newChat,setNewChat]=useState(false),[mobileChat,setMobileChat]=useState(mode==="requester");
  const [drafts,setDrafts]=useState<Record<string,string>>({}),[busy,setBusy]=useState(false),[search,setSearch]=useState(""),[status,setStatus]=useState<"all"|"open"|"closed">("all");
  const [limit,setLimit]=useState(100),[ticketLimit,setTicketLimit]=useState(100),[connection,setConnection]=useState("connecting"),[failure,setFailure]=useState("");
  const lock=useRef(false),scroll=useRef<HTMLDivElement>(null),nearBottom=useRef(true),lastTicket=useRef("");
  const tk=["support-tickets",userId,mode],mk=["support-messages",userId,ticket];
- const tickets=useQuery({queryKey:[...tk,ticketLimit],queryFn:async()=>{
-  let query=db.from("labpro_support_tickets").select("id,requester_id,subject,status,created_at");
+ const requestedId=mode==="requester"?requestedTicket?.id??"":"";
+ const ticketKey=[...tk,ticketLimit,requestedId];
+ const handled=useRef(0);
+ const tickets=useQuery({queryKey:ticketKey,queryFn:async()=>{
+  let query=db.from("labpro_support_tickets").select("id,requester_id,subject,status,created_at,intake_batch_id");
   if(mode==="requester")query=query.eq("requester_id",userId);
   const {data,error}=await query.order("created_at",{ascending:false}).order("id",{ascending:false}).limit(ticketLimit);
-  if(error)throw new Error(error.message);return data as Ticket[];
+  if(error)throw new Error(error.message);const list=(data??[]) as Ticket[];
+  if(requestedId&&!list.some(t=>t.id===requestedId)){const {data:extra,error:extraError}=await db.from("labpro_support_tickets").select("id,requester_id,subject,status,created_at,intake_batch_id").eq("requester_id",userId).eq("id",requestedId).maybeSingle();if(extraError)throw Error("Chamado indisponível");if(extra)list.unshift(extra as Ticket);}
+  return list;
  },refetchInterval:5000,retry:false,gcTime:0});
  const rows=tickets.isError?[]:tickets.data??[];
  const accounts=useQuery({queryKey:["support-owner-accounts",userId],enabled:mode==="dev",queryFn:async()=>{
@@ -39,12 +44,13 @@ export function SupportChat({userId,mode,compact=false,visible=true,onMinimize}:
  const thread=messages.isError?[]:messages.data??[];
  const draftKey=ticket||"new",body=drafts[draftKey]??"";
  const updateBody=(v:string)=>setDrafts(old=>({...old,[draftKey]:v}));
+ useEffect(()=>{if(mode!=="requester"||!requestedTicket||handled.current===requestedTicket.request||busy||lock.current)return;handled.current=requestedTicket.request;setTicket(requestedTicket.id);setNewChat(false);setMobileChat(true);setLimit(100);setFailure("");nearBottom.current=true;void qc.invalidateQueries({queryKey:["support-tickets",userId,mode]});},[mode,requestedTicket,busy,qc,userId]);
  useEffect(()=>{
-  if(mode!=="requester"||ticket||newChat||tickets.isPending||tickets.isError||!tickets.data)return;
+  if(mode!=="requester"||requestedTicket||ticket||newChat||tickets.isPending||tickets.isError||!tickets.data)return;
   const latest=tickets.data.find(t=>t.status==="open")??tickets.data[0];
   if(latest)setTicket(latest.id);
   else setNewChat(true);
- },[mode,ticket,newChat,tickets.data,tickets.isPending,tickets.isError]);
+ },[mode,ticket,newChat,tickets.data,tickets.isPending,tickets.isError,requestedTicket]);
  useEffect(()=>{
   const channel=supabase.channel("labpro-support-"+userId+"-"+mode)
    .on("postgres_changes",{event:"INSERT",schema:"public",table:"labpro_support_tickets"},()=>void qc.invalidateQueries({queryKey:["support-tickets",userId,mode]}))
@@ -71,7 +77,7 @@ export function SupportChat({userId,mode,compact=false,visible=true,onMinimize}:
  function select(t:Ticket){if(lock.current)return;setTicket(t.id);setNewChat(false);setLimit(100);setMobileChat(true);setFailure("");nearBottom.current=true;}
  function start(){
   if(lock.current||tickets.isError||tickets.isPending)return;
-  const open=rows.find(t=>t.status==="open");
+  const open=rows.find(t=>t.status==="open"&&!t.intake_batch_id);
   if(open){select(open);return;}
   setTicket("");setNewChat(true);setMobileChat(true);setFailure("");setLimit(100);nearBottom.current=true;
  }
@@ -87,15 +93,15 @@ export function SupportChat({userId,mode,compact=false,visible=true,onMinimize}:
    if(!target){
     // Recheck open threads before creating a new one. A failed first message
     // remains in the composer of the newly created thread.
-    const {data:existing,error:lookupError}=await db.from("labpro_support_tickets").select("id,requester_id,subject,status,created_at").eq("requester_id",userId).eq("status","open").order("created_at",{ascending:false}).limit(1);
+    const {data:existing,error:lookupError}=await db.from("labpro_support_tickets").select("id,requester_id,subject,status,created_at,intake_batch_id").eq("requester_id",userId).eq("status","open").is("intake_batch_id",null).order("created_at",{ascending:false}).limit(1);
     if(lookupError)throw new Error(lookupError.message);
     let opened:Ticket=existing?.[0];
     if(!opened){
-     const {data,error}=await db.from("labpro_support_tickets").insert({subject:"Conversa com o suporte"}).select("id,requester_id,subject,status,created_at").single();
+     const {data,error}=await db.from("labpro_support_tickets").insert({subject:"Conversa com o suporte"}).select("id,requester_id,subject,status,created_at,intake_batch_id").single();
      if(error)throw new Error(error.message);opened=data as Ticket;
     }
     target=opened.id;
-    qc.setQueryData<Ticket[]>([...tk,ticketLimit],old=>[opened,...(old??[]).filter(t=>t.id!==opened.id)]);
+    qc.setQueryData<Ticket[]>(ticketKey,old=>[opened,...(old??[]).filter(t=>t.id!==opened.id)]);
     setTicket(target);setNewChat(false);
     const id=target;setDrafts(old=>({...old,new:"",[id]:content}));
    }
@@ -134,6 +140,7 @@ export function SupportChat({userId,mode,compact=false,visible=true,onMinimize}:
    </aside>
    <div className={(mobileChat?"flex":compact?"hidden":"hidden md:flex")+" min-w-0 flex-col bg-muted/30 "+(compact?"min-h-0 flex-1":"")}>
     <div className="flex min-h-16 shrink-0 items-center gap-2 border-b bg-card p-3"><Button className={compact?"":"md:hidden"} variant="ghost" size="icon" aria-label="Histórico de conversas" onClick={()=>setMobileChat(false)} disabled={busy}><ArrowLeft className="h-5 w-5"/></Button><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">{mode==="dev"?<UserRound className="h-5 w-5"/>:<Headset className="h-5 w-5"/>}</div><div className="min-w-0 flex-1"><p className="truncate font-semibold">{current?nameFor(current):mode==="requester"?"Suporte técnico":"Selecione uma conversa"}</p><p className="text-xs text-muted-foreground">{current?current.status==="open"?"Conversa aberta":"Conversa encerrada":mode==="requester"?"Envie sua mensagem para começar":"Escolha um usuário na lista"}</p></div>{mode==="dev"&&current?.status==="open"&&<Button size="sm" variant="outline" onClick={()=>void close()} disabled={busy}>Encerrar</Button>}<Button variant="ghost" size="icon" aria-label="Atualizar mensagens" disabled={busy} onClick={()=>void refresh()}><RefreshCw className="h-4 w-4"/></Button></div>
+    {current?.intake_batch_id&&<div className="shrink-0 border-b bg-secondary/40 px-3 py-2 text-xs"><strong>Atendimento vinculado</strong><p className="break-all font-mono">{current.intake_batch_id}</p><Button size="sm" variant="ghost" onClick={()=>void navigator.clipboard.writeText(current.intake_batch_id!).then(()=>toast.success("Protocolo copiado")).catch(()=>toast.error("Não foi possível copiar"))}>Copiar protocolo</Button><p className="text-muted-foreground">Não envie nomes, documentos ou informações clínicas pelo chat.</p></div>}
     <div ref={scroll} onScroll={e=>{const n=e.currentTarget;nearBottom.current=n.scrollHeight-n.scrollTop-n.clientHeight<80;}} className={(compact?"min-h-0 p-3":"min-h-[260px] p-3 sm:p-5")+" flex-1 space-y-3 overflow-y-auto"} style={compact?undefined:{height:"min(52vh,480px)"}} role="region" aria-label="Histórico da conversa" tabIndex={0}>
      {!ready?<p className="text-center text-sm text-muted-foreground">{tickets.isError?"Não foi possível carregar o suporte. Atualize para tentar novamente.":"Conectando ao suporte…"}</p>:!current?<div className="mx-auto flex max-w-sm flex-col items-center gap-3 py-10 text-center"><div className="rounded-full bg-secondary p-4 text-primary"><MessageCircle className="h-8 w-8"/></div><h3 className="font-semibold">{mode==="requester"?"Como podemos ajudar?":"Suas conversas de suporte"}</h3><p className="text-sm text-muted-foreground">{mode==="requester"?"Escreva sua dúvida abaixo. Sua mensagem será enviada ao suporte técnico.":"Selecione uma conversa para ler e responder às mensagens."}</p></div>:messages.isError?<p role="alert" className="text-sm text-muted-foreground">Falha ao carregar mensagens. Atualize a conversa.</p>:messages.isPending?<p className="text-sm text-muted-foreground">Carregando mensagens…</p>:<>
       {thread.length>=limit&&limit<1000&&<div className="text-center"><Button size="sm" variant="outline" onClick={()=>{nearBottom.current=false;setLimit(n=>Math.min(1000,n+100));}}>Ver mensagens anteriores</Button></div>}
