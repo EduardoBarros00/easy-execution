@@ -17,7 +17,7 @@ export function AppHeader({ title }: { title?: string }) {
   const signOut = async () => {
     const {error}=await supabase.auth.signOut();
     if(error){toast.error(error.message);return;}
-    window.location.replace("/login");
+    window.location.replace("/");
   };
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border/65 bg-background/82 px-3 backdrop-blur-xl md:px-6">

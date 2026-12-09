@@ -98,7 +98,7 @@ export function AccessGateway({mode}:{mode:AccessRole}) {
     }catch(e){toast.error(e instanceof Error?e.message:"Não foi possível continuar.");}
     finally{setBusy(false);}
   }
-  async function leave(){const {error}=await supabase.auth.signOut();if(error){toast.error(error.message);return;}window.location.replace(mode==="admin"?"/login":mode==="employee"?"/funcionarios":"/dev");}
+  async function leave(){const {error}=await supabase.auth.signOut();if(error){toast.error(error.message);return;}window.location.replace(mode==="dev"?"/dev":"/");}
   if(!checking&&!issue&&signed&&access?.role===mode&&access.status==="approved"&&userId&&mode!=="admin"&&(mode==="dev"||portalReady))return <div className={mode==="dev"?"dark min-h-screen bg-background text-foreground p-4 md:p-8":"employee-clinical employee-shell min-h-screen bg-background p-4 md:p-8"}><div className="mx-auto max-w-6xl space-y-5"><header className="flex items-center justify-between"><div><h1 className="text-2xl font-bold">{titles[mode]}</h1><p className="text-sm text-muted-foreground">LABPRO 2</p></div><Button variant="outline" onClick={()=>void leave()}>Sair</Button></header>{mode==="dev"?<DevPortal key={userId} userId={userId}/>:<EmployeePortal key={userId+":"+(access.cityId??"none")} userId={userId} cityId={access.cityId}/>}</div></div>;
   return <div className={(mode==="employee"?"employee-clinical employee-shell ":"")+"flex min-h-screen items-center justify-center bg-background p-5"}>
     <Card className="w-full max-w-md">
@@ -118,8 +118,7 @@ export function AccessGateway({mode}:{mode:AccessRole}) {
         {mode==="employee"&&<Button type="button" variant="ghost" className="w-full" onClick={()=>{setSignup(!signup);setPassword("");setConfirm("");}}>{signup?"Já tenho conta":"Solicitar acesso"}</Button>}
       </form>}
       <a className="block text-center text-sm text-primary underline" href="/recuperar-senha">Esqueci minha senha</a>
-      {mode==="admin"&&<a className="block text-center text-sm text-primary underline" href="/funcionarios">Portal de Atendimento Odontológico</a>}
-      {mode==="employee"&&<a className="block text-center text-sm text-primary underline" href="/login">Área administrativa</a>}
+      {mode!=="dev"&&<a className="block rounded-md border px-3 py-2 text-center text-sm font-medium text-primary hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" href="/">← Voltar à escolha de acesso</a>}
       </CardContent>
     </Card>
   </div>;
