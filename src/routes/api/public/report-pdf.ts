@@ -43,8 +43,9 @@ export const Route = createFileRoute("/api/public/report-pdf")({
         const { data: allowed, error: accessError } = await supabase.rpc("is_admin");
         if (accessError || !allowed) return new Response("Forbidden", { status: 403 });
 
-        const liveData = await loadLiveReportData(supabase as any, payload);
-        const pdfBytes = buildReportPdf(payload, liveData);
+        let liveData:LiveReportData[]|null;
+        try {liveData=await loadLiveReportData(supabase as any,payload);} catch {return new Response("Não foi possível gerar o relatório completo. Confira o município e selecione um período menor (até 2.000 OS por PDF).",{status:422});}
+        const pdfBytes = buildReportPdf({...payload,beneficiaries:[],summaries:[]}, liveData);
         const fileName = sanitizePdfFileName(payload.fileName);
         const fallbackFileName = toAsciiFileName(fileName);
         const encodedFileName = encodeURIComponent(fileName);
@@ -205,54 +206,17 @@ async function loadLiveReportData(supabase: any, payload: ReportPdfPayload): Pro
   const allCities = payload.cityName.toLowerCase().includes("todas as cidades");
   const { from, to } = parsePeriod(payload.period);
 
-  let reportCities: Array<{ id: string; name: string; uf: string }> = [];
-
-  if (allCities) {
-    const { data: cities } = await supabase
-      .from("cities")
-      .select("id,name,uf")
-      .order("name");
-    reportCities = (cities ?? []) as Array<{ id: string; name: string; uf: string }>;
-  } else {
-    const requestedCityName = payload.cityName.split(" / ")[0].trim();
-    const { data: city } = await supabase
-      .from("cities")
-      .select("id,name,uf")
-      .eq("name", requestedCityName)
-      .maybeSingle();
-
-    if (!city?.id) return null;
-    reportCities = [city as { id: string; name: string; uf: string }];
+  let targetCity:string|null=null;
+  if(!allCities){
+    const requestedCityName=payload.cityName.split(" / ")[0].trim();
+    const {data,error}=await supabase.from("cities").select("id").eq("name",requestedCityName).maybeSingle();
+    if(error||!data?.id)throw Error("Município indisponível");
+    targetCity=data.id;
   }
-
-  if (reportCities.length === 0) return null;
-
-  const cityIds = reportCities.map((city) => city.id);
-
-  let orderQuery = supabase
-    .from("service_orders")
-    .select("city_id,code,patient_name,service_type,prosthesis_type_id,price,status,delivered_at,created_at")
-    .order("created_at", { ascending: true });
-
-  orderQuery = cityIds.length === 1
-    ? orderQuery.eq("city_id", cityIds[0])
-    : orderQuery.in("city_id", cityIds);
-
-  let priceQuery = supabase
-    .from("city_service_prices")
-    .select("city_id,service_code,unit_price,active")
-    .eq("active", true);
-
-  priceQuery = cityIds.length === 1
-    ? priceQuery.eq("city_id", cityIds[0])
-    : priceQuery.in("city_id", cityIds);
-
-  const [{ data: typeRows }, { data: orderRows }, { data: priceRows }] = await Promise.all([
-    supabase.from("prosthesis_types").select("id,name"),
-    orderQuery,
-    priceQuery,
-  ]);
-
+  const {data,error}=await supabase.rpc("labpro_admin_report_data",{report_mode:"pdf",target_city:targetCity,date_from:from,date_to:to});
+  if(error||!Array.isArray(data?.os)||!Array.isArray(data.cities)||!Array.isArray(data.types)||!Array.isArray(data.prices))throw Error("Relatório indisponível");
+  const reportCities=(data.cities as {id:string;name:string;uf:string}[]).filter(c=>!targetCity||c.id===targetCity);
+  const typeRows=data.types,orderRows=data.os,priceRows=data.prices;
   const typeMap = new Map<string, string>((typeRows ?? []).map((row: any) => [row.id, row.name]));
 
   const classifiedOrders: ClassifiedOrder[] = ((orderRows ?? []) as LiveOrder[])

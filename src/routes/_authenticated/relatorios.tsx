@@ -93,42 +93,35 @@ const STATUS_LABEL: Record<string, string> = {
 
 function Relatorios() {
   const [search, setSearch] = useState("");
+  const [tab,setTab]=useState("cities"),[page,setPage]=useState(0),[exporting,setExporting]=useState(false);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [cityFilter, setCityFilter] = useState<string>("all");
   const [emittedAt, setEmittedAt] = useState("");
+  useEffect(()=>setPage(0),[dateFrom,dateTo,cityFilter]);
   useEffect(() => {
     setEmittedAt(new Date().toLocaleString("pt-BR"));
   }, []);
 
-  const { data } = useQuery({
-    queryKey: ["relatorios-full"],
-    queryFn: async () => {
-      const [os, clients, prot, fin, types, cities, expenses] = await Promise.all([
-        supabase.from("service_orders").select("*").order("created_at", { ascending: false }),
-        supabase.from("clients").select("id, contractor_name, dentist_name"),
-        supabase.from("technicians").select("id, full_name, specialty"),
-        supabase.from("finance_entries").select("*"),
-        supabase.from("prosthesis_types").select("id, name"),
-        (supabase as any).from("cities").select("id, name, uf").order("name"),
-        (supabase as any).from("os_expenses").select("*"),
-      ]);
-      return {
-        os: (os.data ?? []) as OS[],
-        clients: clients.data ?? [],
-        prot: prot.data ?? [],
-        fin: fin.data ?? [],
-        types: types.data ?? [],
-        cities: (cities.data ?? []) as CityRow[],
-        expenses: (expenses.data ?? []) as ExpenseRow[],
-      };
-    },
-  });
-
-  const os = data?.os ?? [];
-  const fin = data?.fin ?? [];
-  const cities = data?.cities ?? [];
-  const expenses = data?.expenses ?? [];
+  const datesValid=!dateFrom||!dateTo||dateFrom<=dateTo;
+  const cityDirectory=useQuery({queryKey:["relatorios-full","cities"],queryFn:async({signal})=>{
+    const {data,error,count}=await (supabase as any).from("cities").select("id,name,uf",{count:"exact"}).order("name").order("id").abortSignal(signal);
+    if(error||!Array.isArray(data)||data.length!==count)throw Error("Lista de municípios indisponível");
+    return data as CityRow[];
+  },staleTime:60000,gcTime:0,retry:false});
+  type ReportData={os:OS[];expenses:ExpenseRow[];prot:{id:string;full_name:string;specialty:string|null}[];types:{id:string;name:string}[];cities:CityRow[];summary:{orders:number;contractors:number;technicians:number;income:number;expense:number}};
+  const params=tab==="cities"?{report_mode:"cities",target_city:cityFilter==="all"?null:cityFilter,date_from:dateFrom||null,date_to:dateTo||null}:{report_mode:"global",target_city:null,date_from:null,date_to:null};
+  const report=useQuery({queryKey:["relatorios-full",params],enabled:tab!=="cities"||datesValid,queryFn:async({signal})=>{
+    const {data,error}=await (supabase as any).rpc("labpro_admin_report_data",params).abortSignal(signal);
+    if(error)throw Error(error.message==="Relatório muito amplo. Selecione um município e período menor."||error.message==="Relatório com muitas despesas. Reduza o período."?error.message:"Não foi possível consultar o relatório.");
+    if(!data?.summary||!Array.isArray(data.os)||!Array.isArray(data.expenses)||!Array.isArray(data.prot)||!Array.isArray(data.types)||!Array.isArray(data.cities))throw Error("Resposta incompleta.");
+    return data as ReportData;
+  },staleTime:30000,gcTime:0,retry:false});
+  const ready=!!report.data&&!report.isError&&!report.isPending&&(tab!=="cities"||datesValid);
+  const data=ready?report.data:undefined;
+  const os=data?.os??[];
+  const cities=cityDirectory.data??data?.cities??[];
+  const expenses=data?.expenses??[];
   const cityMap = useMemo(
     () => Object.fromEntries(cities.map((c) => [c.id, c])),
     [cities],
@@ -173,6 +166,7 @@ function Relatorios() {
     });
   }, [os, dateFrom, dateTo, cityFilter]);
 
+  useEffect(()=>{if(page>Math.max(0,Math.ceil(cityReportOs.length/50)-1))setPage(Math.max(0,Math.ceil(cityReportOs.length/50)-1));},[cityReportOs.length,page]);
   const cityTotals = useMemo(() => {
     let services = 0;
     let baseCost = 0;
@@ -199,6 +193,7 @@ function Relatorios() {
     return `"${t.replace(/"/g, '""')}"`;
   };
   const exportCSV = () => {
+    if(!ready||tab!=="cities")return;
     const rows: string[] = [
       "OS,Data,Cidade,UF,Cliente,Paciente,Descricao,Valor Servico,Custo Base,Gastos Discriminados,Gastos Adicionais,Custo Total,Saldo",
     ];
@@ -259,28 +254,6 @@ function Relatorios() {
     const period = (dateFrom || dateTo)
       ? `Período: ${dateFrom ? fmtDate(dateFrom) : "..."} a ${dateTo ? fmtDate(dateTo) : "..."}`
       : "Período: todos";
-    const beneficiaries = cityReportOs.map((o) => {
-      const raw = (o.service_type || (o.prosthesis_type_id ? typeMap[o.prosthesis_type_id] : "") || "").toString().toUpperCase();
-      const hasSup = /\b(SUP|SUPERIOR)\b/.test(raw);
-      const hasInf = /\b(INF|INFERIOR)\b/.test(raw);
-      const label = raw.replace(/\b(SUPERIOR|SUP|INFERIOR|INF)\b/g, "").trim().split(/\s+/)[0] || raw || "—";
-      let sup = "-", inf = "-";
-      if (hasSup && hasInf) { sup = label; inf = label; }
-      else if (hasSup) sup = label;
-      else if (hasInf) inf = label;
-      else sup = label;
-      const d = (o.delivered_at ?? o.created_at).slice(0, 10);
-      return { patientName: o.patient_name ?? "—", superior: sup, inferior: inf, date: fmtDate(d) };
-    });
-
-    const groups = new Map<string, { qtd: number; unit: number; total: number }>();
-    for (const o of cityReportOs) {
-      const desc = (o.service_type || (o.prosthesis_type_id ? typeMap[o.prosthesis_type_id] : "") || "Serviço").toString();
-      const price = Number(o.price ?? 0);
-      const g = groups.get(desc) ?? { qtd: 0, unit: price, total: 0 };
-      g.qtd += 1; g.total += price; g.unit = g.qtd > 0 ? g.total / g.qtd : price;
-      groups.set(desc, g);
-    }
     const fileName = `relatorio-${(cityFilter !== "all" && cityMap[cityFilter]?.name ? cityMap[cityFilter].name.toLowerCase().replace(/\s+/g, "-") : "geral")}-${new Date().toISOString().slice(0, 10)}.pdf`;
 
     return {
@@ -288,17 +261,14 @@ function Relatorios() {
       cityName,
       period,
       emittedAt: emittedAt || new Date().toLocaleString("pt-BR"),
-      beneficiaries,
-      summaries: Array.from(groups.entries()).map(([description, group]) => ({
-        description,
-        quantity: group.qtd,
-        unitValue: group.unit,
-        totalValue: group.total,
-      })),
+      beneficiaries:[],
+      summaries:[],
     };
   };
 
   const exportPDF = async () => {
+    if(!ready||tab!=="cities"||exporting)return;
+    setExporting(true);
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData.session?.access_token;
@@ -339,15 +309,10 @@ function Relatorios() {
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (error) {
       toast.error(error instanceof Error && error.message ? error.message : "Não foi possível baixar o PDF.");
-    }
+    } finally {setExporting(false);}
   };
 
-  const totalIn = fin
-    .filter((e) => e.kind === "income" && e.status === "paid")
-    .reduce((s, e) => s + Number(e.amount), 0);
-  const totalOut = fin
-    .filter((e) => e.kind === "expense" && e.status === "paid")
-    .reduce((s, e) => s + Number(e.amount), 0);
+  const totalIn=Number(data?.summary.income??0),totalOut=Number(data?.summary.expense??0);
 
   // Agrupamento por Contratante -> Paciente -> OSs
   const byContractor = useMemo(() => {
@@ -501,10 +466,10 @@ function Relatorios() {
         description="Análises detalhadas por contratante, paciente, protético e dentista"
         actions={
           <>
-            <Button onClick={exportPDF} variant="default" className="no-print">
+            <Button onClick={exportPDF} disabled={!ready||tab!=="cities"||exporting} variant="default" className="no-print">
               <FileText className="mr-2 h-4 w-4" /> Baixar PDF
             </Button>
-            <Button onClick={() => window.print()} variant="outline" className="no-print">
+            <Button onClick={() => window.print()} disabled={!ready} variant="outline" className="no-print">
               <Printer className="mr-2 h-4 w-4" /> Imprimir
             </Button>
           </>
@@ -516,19 +481,20 @@ function Relatorios() {
         {cityFilter !== "all" ? ` • Cidade: ${cityMap[cityFilter]?.name ?? ""}` : ""}
       </p>
 
-      <div className="grid gap-4 md:grid-cols-4">
-        <StatCard label="Ordens de Serviço" value={os.length} icon={ClipboardList} />
-        <StatCard label="Contratantes" value={byContractor.length} icon={Users} />
-        <StatCard label="Protéticos" value={data?.prot.length ?? 0} icon={UserCog} />
+      {!ready&&<Card><CardContent className="p-4 space-y-2"><p role={report.isError||!datesValid?"alert":"status"}>{tab==="cities"&&!datesValid?"A data inicial deve ser anterior ou igual à final.":report.isError?report.error.message:"Carregando relatório…"}</p>{report.isError&&<Button variant="outline" onClick={()=>void report.refetch()}>Tentar novamente</Button>}</CardContent></Card>}
+      {ready&&<div className="grid gap-4 md:grid-cols-4">
+        <StatCard label="Ordens de Serviço" value={data?.summary.orders??0} icon={ClipboardList} />
+        <StatCard label="Contratantes" value={data?.summary.contractors??0} icon={Users} />
+        <StatCard label="Protéticos" value={data?.summary.technicians??0} icon={UserCog} />
         <StatCard
           label="Saldo"
           value={brl(totalIn - totalOut)}
           icon={Wallet}
           tone={totalIn - totalOut >= 0 ? "success" : "destructive"}
         />
-      </div>
+      </div>}
 
-      <Tabs defaultValue="cities" className="space-y-4">
+      <Tabs value={tab} onValueChange={setTab} className="space-y-4">
         <TabsList>
           <TabsTrigger value="cities">Por Cidade / Período</TabsTrigger>
           <TabsTrigger value="contractors">Por Contratante</TabsTrigger>
@@ -555,7 +521,7 @@ function Relatorios() {
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium">Cidade</label>
-                  <Select value={cityFilter} onValueChange={setCityFilter}>
+                  <Select value={cityFilter} onValueChange={setCityFilter} disabled={cityDirectory.isPending||cityDirectory.isError}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">Todas as cidades</SelectItem>
@@ -566,10 +532,10 @@ function Relatorios() {
                   </Select>
                 </div>
                 <div className="flex gap-2">
-                  <Button onClick={exportPDF} variant="default">
+                  <Button onClick={exportPDF} disabled={!ready||tab!=="cities"||exporting} variant="default">
                     <FileText className="mr-2 h-4 w-4" /> PDF
                   </Button>
-                  <Button onClick={exportCSV} variant="outline">
+                  <Button onClick={exportCSV} disabled={!ready} variant="outline">
                     <Download className="mr-2 h-4 w-4" /> CSV
                   </Button>
                 </div>
@@ -577,7 +543,8 @@ function Relatorios() {
             </CardContent>
           </Card>
 
-          <div className="grid gap-4 md:grid-cols-4">
+          {cityDirectory.isError&&<p role="alert" className="text-sm text-destructive">Lista de municípios indisponível. <Button variant="outline" size="sm" onClick={()=>void cityDirectory.refetch()}>Recarregar</Button></p>}
+          {ready&&<><div className="grid gap-4 md:grid-cols-4">
             <StatCard label="Total de OS" value={cityTotals.count} icon={ClipboardList} />
             <StatCard label="Total em Serviços" value={brl(cityTotals.services)} icon={TrendingUp} tone="success" />
             <StatCard label="Total de Custos" value={brl(cityTotals.totalCost)} icon={TrendingDown} tone="destructive" />
@@ -700,7 +667,7 @@ function Relatorios() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {cityReportOs.map((o) => {
+                      {cityReportOs.slice(page*50,(page+1)*50).map((o) => {
                         const city = o.city_id ? cityMap[o.city_id] : undefined;
                         const exps = expensesByOs[o.id] ?? [];
                         const expTotal = Number(additionalCostByOs[o.id] ?? 0);
@@ -759,11 +726,12 @@ function Relatorios() {
               )}
             </CardContent>
           </Card>
+          {cityReportOs.length>50&&<div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"><span className="text-sm">Página {page+1} de {Math.ceil(cityReportOs.length/50)} · {cityReportOs.length} OS no relatório. PDF/CSV e totais usam todo o recorte, não apenas esta página.</span><div className="flex gap-2"><Button variant="outline" disabled={page===0} onClick={()=>setPage(p=>p-1)}>Anterior</Button><Button variant="outline" disabled={(page+1)*50>=cityReportOs.length} onClick={()=>setPage(p=>p+1)}>Próxima</Button></div></div>}</>}
         </TabsContent>
 
 
         {/* CONTRATANTE -> PACIENTES -> SERVIÇOS */}
-        <TabsContent value="contractors" className="space-y-4">
+        {ready&&<TabsContent value="contractors" className="space-y-4">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between gap-4">
               <CardTitle>Relatório por contratante</CardTitle>
@@ -931,10 +899,10 @@ function Relatorios() {
               )}
             </CardContent>
           </Card>
-        </TabsContent>
+        </TabsContent>}
 
         {/* PRODUÇÃO POR PROTÉTICO */}
-        <TabsContent value="technicians">
+        {ready&&<TabsContent value="technicians">
           <Card>
             <CardHeader>
               <CardTitle>Produção por protético (separado por contratante)</CardTitle>
@@ -1012,10 +980,10 @@ function Relatorios() {
               )}
             </CardContent>
           </Card>
-        </TabsContent>
+        </TabsContent>}
 
         {/* PRODUÇÃO POR DENTISTA */}
-        <TabsContent value="dentists">
+        {ready&&<TabsContent value="dentists">
           <Card>
             <CardHeader>
               <CardTitle>Produção por dentista (separado por contratante)</CardTitle>
@@ -1088,10 +1056,10 @@ function Relatorios() {
               )}
             </CardContent>
           </Card>
-        </TabsContent>
+        </TabsContent>}
 
         {/* ETAPAS */}
-        <TabsContent value="phases">
+        {ready&&<TabsContent value="phases">
           <Card>
             <CardHeader>
               <CardTitle>Consolidado por etapas / fases</CardTitle>
@@ -1119,7 +1087,7 @@ function Relatorios() {
               </Table>
             </CardContent>
           </Card>
-        </TabsContent>
+        </TabsContent>}
       </Tabs>
     </div>
   );

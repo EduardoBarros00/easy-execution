@@ -1,7 +1,7 @@
 import { useEffect,useRef,useState } from "react";
 import { createPortal } from "react-dom";
 import { Bot,Send,X,Trash2,ArrowRight,Copy,Maximize2,Minimize2,Loader2 } from "lucide-react";
-import { askLabProtAssistant } from "@/lib/labprot-assistant.functions";
+
 import { containsSensitiveText } from "@/lib/labprot-assistant-privacy";
 import { toast } from "sonner";
 type Portal="employee"|"admin"|"dev";
@@ -26,6 +26,7 @@ export function LabProtAssistant({portal,page,screen,onNavigate,peerOpen=false,o
   lock.current=true;setBusy(true);setQuestion("");
   setHistory(h=>[...h,{role:"user" as const,text:q}].slice(-20));
   try{
+   const {askLabProtAssistant}=await import("@/lib/labprot-assistant.functions");
    const reply=await askLabProtAssistant({data:{portal,page,screen,question:q,history:context}});
    setHistory(h=>[...h,{role:"assistant" as const,reply}].slice(-20));
   }catch{
