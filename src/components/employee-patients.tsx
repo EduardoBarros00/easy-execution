@@ -1,0 +1,34 @@
+import {useEffect,useRef,useState} from "react";
+import {useQuery,useQueryClient} from "@tanstack/react-query";
+import {supabase} from "@/integrations/supabase/client";
+import {Button} from "@/components/ui/button";
+import {Input} from "@/components/ui/input";
+import {Label} from "@/components/ui/label";
+import {Card,CardContent,CardHeader,CardTitle} from "@/components/ui/card";
+import {UserPlus,Search} from "lucide-react";
+import {toast} from "sonner";
+export type OperationalPatient={id:string;full_name:string;birth_date:string|null;document:string|null;updated_at:string};
+type Form={id:string|null;version:string|null;name:string;birth:string;document:string};
+const empty=():Form=>({id:null,version:null,name:"",birth:"",document:""});
+export function EmployeePatients({userId,cityId,preview,onUse}:{userId:string;cityId?:string|null;preview:boolean;onUse:(patient:OperationalPatient)=>void}){
+ const db=supabase as any,qc=useQueryClient();
+ const [term,setTerm]=useState(""),[needle,setNeedle]=useState(""),[page,setPage]=useState(0),[form,setForm]=useState<Form|null>(null),[busy,setBusy]=useState(false),[failure,setFailure]=useState("");
+ const lock=useRef(false);
+ const q=useQuery({queryKey:["employee-patients",userId,cityId,needle,page],enabled:!preview&&!!cityId&&needle.length>=3,queryFn:async()=>{const {data,error}=await db.rpc("labpro_employee_patients",{search_text:needle,page_number:page});if(error||!data||!Array.isArray(data.rows))throw Error("Consulta indisponível");return data as {total:number;rows:OperationalPatient[]};},retry:false,gcTime:0});
+ const last=Math.max(0,Math.ceil((q.data?.total??0)/15)-1);
+ useEffect(()=>{if(q.data&&page>last)setPage(last);},[q.data,page,last]);
+ function edit(p:OperationalPatient){setFailure("");setForm({id:p.id,version:p.updated_at,name:p.full_name,birth:p.birth_date??"",document:p.document??""});}
+ async function save(e:React.FormEvent){
+  e.preventDefault();if(!form||lock.current)return;
+  if(preview){toast.info("Simulação: nenhum paciente gravado.");setForm(null);return;}
+  lock.current=true;setBusy(true);setFailure("");
+  try{const {error}=await db.rpc("labpro_employee_save_patient",{target:form.id,expected_version:form.version,patient_name:form.name.trim(),patient_birth:form.birth||null,patient_document:form.document.trim()||null});if(error)throw Error("Não foi possível salvar. Verifique possíveis duplicidades, dados e atualizações concorrentes. Em caso de homônimo, procure a administração.");setTerm(form.name.trim());setNeedle(form.name.trim());setPage(0);setForm(null);await qc.invalidateQueries({queryKey:["employee-patients",userId,cityId]});toast.success("Cadastro salvo.");}
+  catch(e){setFailure(e instanceof Error?e.message:"Falha ao salvar.");}
+  finally{lock.current=false;setBusy(false);}
+ }
+ return <Card><CardHeader><div className="flex flex-wrap items-center justify-between gap-2"><div><CardTitle>Pacientes</CardTitle><p className="mt-1 text-sm text-muted-foreground">Cadastro e identificação de pacientes do município autorizado.</p></div><Button type="button" disabled={busy||(!preview&&!cityId)} onClick={()=>{setForm(empty());setFailure("");}}><UserPlus className="mr-2 h-4 w-4"/>Novo paciente</Button></div></CardHeader><CardContent className="space-y-4">
+ {form&&<form onSubmit={save} className="space-y-3 rounded-xl border bg-secondary/20 p-4"><h3 className="font-semibold">{form.id?"Editar identificação":"Cadastrar paciente"}</h3><fieldset disabled={busy} className="space-y-3"><div><Label htmlFor="patient-dir-name">Nome completo *</Label><Input id="patient-dir-name" required minLength={2} maxLength={150} value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></div><div className="grid gap-3 sm:grid-cols-2"><div><Label htmlFor="patient-dir-birth">Nascimento</Label><Input id="patient-dir-birth" type="date" min="1900-01-01" value={form.birth} onChange={e=>setForm({...form,birth:e.target.value})}/></div><div><Label htmlFor="patient-dir-doc">CPF / RG (opcional)</Label><Input id="patient-dir-doc" autoComplete="off" maxLength={40} value={form.document} onChange={e=>setForm({...form,document:e.target.value})}/></div></div></fieldset><p className="text-xs text-muted-foreground">Confira a identidade. A edição não altera os dados históricos dos atendimentos já registrados.</p>{failure&&<p role="alert" className="text-sm text-destructive">{failure}</p>}<div className="flex gap-2"><Button type="submit" disabled={busy}>{busy?"Salvando…":"Salvar paciente"}</Button><Button type="button" variant="outline" disabled={busy} onClick={()=>setForm(null)}>Cancelar</Button></div></form>}
+ <form className="flex flex-wrap items-end gap-2" onSubmit={e=>{e.preventDefault();setNeedle(term.trim());setPage(0);}}><div className="min-w-40 flex-1"><Label htmlFor="patient-dir-search">Buscar paciente</Label><Input id="patient-dir-search" placeholder="Nome (mínimo 3 caracteres) ou documento exato" autoComplete="off" maxLength={150} value={term} onChange={e=>setTerm(e.target.value)}/></div><Button type="submit" disabled={term.trim().length<3||busy}><Search className="mr-1 h-4 w-4"/>Buscar</Button></form>
+ {preview?<p className="text-sm text-muted-foreground">Simulação: nenhum cadastro real é consultado.</p>:needle.length<3?<p className="text-sm text-muted-foreground">Informe o nome ou documento para localizar um paciente. A lista completa não é exibida automaticamente.</p>:q.isError?<div role="alert" className="text-sm">Consulta indisponível. <Button variant="outline" size="sm" onClick={()=>void q.refetch()}>Tentar novamente</Button></div>:q.isPending?<p role="status">Buscando pacientes…</p>:<><p className="text-sm text-muted-foreground">{q.data?.total??0} cadastro(s) encontrado(s).</p>{q.data?.rows.map(p=><article key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3"><div><strong className="break-words">{p.full_name}</strong><p className="text-xs text-muted-foreground">{p.birth_date?"Nascimento: "+p.birth_date.split("-").reverse().join("/"):"Nascimento não informado"}</p><p className="text-xs text-muted-foreground">{p.document?"Documento: ••••"+p.document.slice(-4):"Documento não informado"}</p></div><div className="flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" disabled={busy} onClick={()=>edit(p)}>Editar</Button><Button type="button" size="sm" disabled={busy} onClick={()=>onUse(p)}>Novo atendimento</Button></div></article>)}{(q.data?.total??0)>15&&<div className="flex items-center justify-between gap-2"><Button variant="outline" disabled={page===0||q.isFetching} onClick={()=>setPage(p=>p-1)}>Anterior</Button><span className="text-sm">Página {page+1} de {last+1}</span><Button variant="outline" disabled={page>=last||q.isFetching} onClick={()=>setPage(p=>p+1)}>Próxima</Button></div>}</>}
+ </CardContent></Card>;
+}

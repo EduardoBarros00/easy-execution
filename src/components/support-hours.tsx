@@ -1,5 +1,5 @@
 import {useEffect,useState} from "react";
-export const SUPPORT_HOURS="Segunda a sábado, 08:30–10:30 e 13:30–17:00 (horário do Ceará).";
+export const SUPPORT_HOURS="Segunda a sábado, 08:30–10:30 e 13:30–17:00.";
 export function isSupportHours(at:Date){
  const parts=new Intl.DateTimeFormat("en-US",{timeZone:"America/Fortaleza",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(at);
  const part=(key:string)=>parts.find(p=>p.type===key)?.value;
