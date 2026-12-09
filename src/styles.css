@@ -232,17 +232,12 @@
 
 
 /* Compact support window stays mounted while minimized, so drafts and history survive. */
-.employee-clinical .employee-support-launcher {
-  position: fixed;
-  z-index: 45;
-  right: max(16px, env(safe-area-inset-right, 0px));
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-}
 .employee-clinical .employee-support-window {
   position: fixed;
   z-index: 46;
-  right: max(16px, env(safe-area-inset-right, 0px));
-  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  left: max(12px, env(safe-area-inset-left, 0px));
+  right: auto;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   width: min(400px, calc(100vw - 32px));
   height: min(610px, 72vh, calc(100vh - 100px));
   height: min(610px, 72dvh, calc(100dvh - 100px - env(safe-area-inset-bottom, 0px)));
@@ -256,8 +251,8 @@
 .employee-clinical .support-chat-compact textarea { min-width: 0; }
 @media (max-width: 480px) {
  .employee-clinical .employee-support-window {
-   right: max(8px, env(safe-area-inset-right, 0px));
-   left: max(8px, env(safe-area-inset-left, 0px));
+   right: auto;
+   left: max(12px, env(safe-area-inset-left, 0px));
    width: auto;
    height: calc(100vh - 100px);
    height: calc(100dvh - 100px - env(safe-area-inset-bottom, 0px));

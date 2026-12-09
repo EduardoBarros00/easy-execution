@@ -12,10 +12,11 @@ const suggestions:Record<Portal,string[]>={
  admin:["Como cadastrar um paciente?","Como criar uma OS?","Como usar os relatórios?"],
  dev:["Como usar o simulador?","Como consultar a auditoria?","Como funciona o diagnóstico?"]
 };
-export function LabProtAssistant({portal,page,screen,onNavigate}:{portal:Portal;page:string;screen?:string;onNavigate:(target:string)=>void}){
+export function LabProtAssistant({portal,page,screen,onNavigate,peerOpen=false,onOpenChange}:{portal:Portal;page:string;screen?:string;onNavigate:(target:string)=>void;peerOpen?:boolean;onOpenChange?:(open:boolean)=>void}){
  const [mounted,setMounted]=useState(false),[open,setOpen]=useState(false),[question,setQuestion]=useState(""),[history,setHistory]=useState<Message[]>([]),[busy,setBusy]=useState(false),[expanded,setExpanded]=useState(false);
  const lock=useRef(false),end=useRef<HTMLDivElement>(null),input=useRef<HTMLTextAreaElement>(null),trigger=useRef<HTMLButtonElement>(null);
  useEffect(()=>{setMounted(true);},[]);
+ useEffect(()=>{if(!peerOpen)return;const narrow=window.matchMedia("(max-width: 1119px)");const sync=()=>{if(narrow.matches)setOpen(false);};sync();narrow.addEventListener("change",sync);return()=>narrow.removeEventListener("change",sync);},[peerOpen]);
  useEffect(()=>{if(open)input.current?.focus();},[open]);
  useEffect(()=>{if(open)end.current?.scrollIntoView({block:"nearest"});},[history,busy,open]);
  async function send(raw:string){
@@ -31,9 +32,10 @@ export function LabProtAssistant({portal,page,screen,onNavigate}:{portal:Portal;
    setHistory(h=>[...h,{role:"assistant" as const,reply:{answer:"Não foi possível verificar sua autorização ou responder agora. Atualize a página e tente novamente. Se persistir, procure a equipe responsável.",target:null,label:null,mode:"guide" as const}}].slice(-20));
   }finally{lock.current=false;setBusy(false);}
  }
- function close(){setOpen(false);trigger.current?.focus();}
+ function close(){setOpen(false);onOpenChange?.(false);trigger.current?.focus();}
+ function show(){onOpenChange?.(true);setOpen(true);}
  if(!mounted)return null;
- return createPortal(<div className="no-print" style={{position:"fixed",zIndex:1090,bottom:"max(16px, env(safe-area-inset-bottom))",left:portal==="employee"?"max(12px, env(safe-area-inset-left))":undefined,right:portal!=="employee"?"max(12px, env(safe-area-inset-right))":undefined,colorScheme:"light",color:"#183B56"}}>
+ return createPortal(<div className="no-print" style={{position:"fixed",zIndex:1090,bottom:"max(16px, env(safe-area-inset-bottom))",right:"max(12px, env(safe-area-inset-right, 0px))",colorScheme:"light",color:"#183B56"}}>
   {open&&<section role="region" aria-label="Assistente LabProt" className="mb-3 flex flex-col overflow-hidden rounded-2xl border border-[#CFE6F3] bg-white shadow-2xl" style={{width:expanded?"min(680px, calc(100vw - 24px))":"min(400px, calc(100vw - 24px))",height:expanded?"min(820px, calc(100dvh - 100px))":"min(590px, calc(100dvh - 100px))"}} onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();close();}}}>
    <header className="flex items-center gap-2 bg-[#1F5F8B] p-3 text-white"><Bot className="h-6 w-6 shrink-0"/><div className="flex-1"><strong>Assistente LabProt</strong><p className="text-xs">Orientação e ajuda do sistema</p></div><button type="button" title="Nova conversa" aria-label="Nova conversa" disabled={busy} onClick={()=>setHistory([])} className="rounded p-2 hover:bg-white/20 disabled:opacity-50"><Trash2 className="h-4 w-4"/></button><button type="button" aria-label={expanded?"Reduzir assistente":"Expandir assistente"} onClick={()=>setExpanded(v=>!v)} className="rounded p-2 hover:bg-white/20">{expanded?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>}</button><button type="button" aria-label="Fechar assistente" onClick={close} className="rounded p-2 hover:bg-white/20"><X className="h-5 w-5"/></button></header>
    <div role="log" aria-live="polite" className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[#F7FCFF] p-3 text-sm">
@@ -47,6 +49,6 @@ export function LabProtAssistant({portal,page,screen,onNavigate}:{portal:Portal;
     <div className="flex gap-2"><textarea ref={input} aria-label="Pergunta ao assistente" value={question} onChange={e=>setQuestion(e.target.value)} maxLength={1000} rows={2} placeholder="Como posso ajudar?" className="min-w-0 flex-1 resize-none rounded-lg border border-[#9CBFD5] bg-white p-2 text-sm" onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send(question);}}}/><button type="submit" aria-label="Enviar pergunta" disabled={busy||!question.trim()} className="rounded-lg bg-[#1F5F8B] px-3 text-white disabled:opacity-50"><Send className="h-5 w-5"/></button></div>
    </form>
   </section>}
-  <button ref={trigger} type="button" aria-label={open?"Fechar assistente inteligente":"Abrir assistente inteligente"} aria-expanded={open} onClick={()=>open?close():setOpen(true)} className="flex h-12 items-center gap-2 rounded-full border border-[#CFE6F3] bg-[#1F5F8B] px-4 font-semibold text-white shadow-lg hover:bg-[#13486B]"><Bot className="h-5 w-5"/>Assistente</button>
+  <button ref={trigger} type="button" aria-label={open?"Fechar assistente inteligente":"Abrir assistente inteligente"} aria-expanded={open} onClick={()=>open?close():show()} className="ml-auto flex h-14 items-center gap-2 rounded-full border border-[#CFE6F3] bg-[#1F5F8B] px-4 font-semibold text-white shadow-lg hover:bg-[#13486B]"><Bot className="h-5 w-5"/>Assistente</button>
  </div>,document.body);
 }

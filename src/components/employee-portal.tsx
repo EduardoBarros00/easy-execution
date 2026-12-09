@@ -45,6 +45,9 @@ export function EmployeePortal({userId,cityId,preview=false}:{userId:string;city
  const db=supabase as any,qc=useQueryClient();
  const [tab,setTab]=useState<"home"|"new"|"history">("home");
  const [supportOpen,setSupportOpen]=useState(false);
+ const supportMenuRef=useRef<HTMLButtonElement>(null);
+ const supportUnread=useQuery({queryKey:["support-unread",userId],enabled:!preview,queryFn:async()=>{const {data,error}=await (supabase as any).rpc("labpro_support_unread_count");if(error)throw error;return Number(data)||0;},refetchInterval:5000,retry:false,gcTime:0});
+ const unseen=!preview&&!supportUnread.isError?(supportUnread.data??0):0;
  const [step,setStep]=useState(1),[procedureSearch,setProcedureSearch]=useState(""),[period,setPeriod]=useState<"all"|"today"|"week"|"month">("all");
  const [draft,setDraft]=useState<Draft>(empty),[selected,setSelected]=useState<string[]>([]);
  const [review,setReview]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -193,7 +196,7 @@ export function EmployeePortal({userId,cityId,preview=false}:{userId:string;city
  <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wider text-primary">LabProt · Saúde Bucal</p><h2 className="mt-1 text-2xl font-bold">{tab==="home"?"Painel de atendimentos":tab==="new"?"Registrar atendimento":"Histórico de atendimentos"}</h2><p className="mt-1 text-sm text-muted-foreground">Atendimentos odontológicos e solicitações ao laboratório.</p></div><div className="max-w-full rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm"><span className="flex items-center gap-2 text-xs text-muted-foreground"><MapPin className="h-4 w-4"/>Município autorizado</span><strong className="break-words">{preview?"Município fictício":catalogReady?catalog.data?.city_name+" / "+catalog.data?.uf:"Aguardando confirmação"}</strong></div></div>
  {preview&&<p className="mt-3 rounded-md border p-2 text-sm">Simulação com dados fictícios. Nada será gravado no sistema.</p>}
  </section>
- <nav aria-label="Áreas do portal odontológico" data-employee-support-version="floating-v2" className="employee-nav grid grid-cols-2 gap-2 rounded-xl p-2 sm:grid-cols-4">{nav.map(({id,label,icon:Icon})=><Button key={id} type="button" aria-current={tab===id?"page":undefined} aria-expanded={id==="support"?supportOpen:undefined} aria-controls={id==="support"?"employee-support-window":undefined} variant={tab===id?"default":"outline"} className="h-auto min-h-12 justify-start gap-2 whitespace-normal px-3 py-3" onClick={()=>go(id)}><Icon className="h-5 w-5 shrink-0"/>{label}</Button>)}</nav>
+ <nav aria-label="Áreas do portal odontológico" data-employee-support-version="menu-left-v3" className="employee-nav grid grid-cols-2 gap-2 rounded-xl p-2 sm:grid-cols-4">{nav.map(({id,label,icon:Icon})=><Button key={id} ref={id==="support"?supportMenuRef:undefined} type="button" aria-label={id==="support"&&unseen>0?"Suporte: "+unseen+" mensagens não visualizadas":undefined} aria-current={tab===id?"page":undefined} aria-expanded={id==="support"?supportOpen:undefined} aria-controls={id==="support"?"employee-support-window":undefined} variant={tab===id?"default":"outline"} className="h-auto min-h-12 justify-start gap-2 whitespace-normal px-3 py-3" onClick={()=>id==="support"?setSupportOpen(v=>!v):go(id)}><Icon className="h-5 w-5 shrink-0"/>{label}{id==="support"&&unseen>0&&<span aria-hidden="true" className="ml-auto min-w-6 rounded-full bg-primary px-1 text-center text-xs font-bold leading-5 text-primary-foreground">{unseen>99?"99+":unseen}</span>}</Button>)}</nav><span className="sr-only" role="status">{unseen>0?unseen+" mensagens de suporte não visualizadas.":""}</span>
  
  {tab!=="new"&&(hasDraft||pending)&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm"><span>{pending?"Envio aguardando confirmação.":"Você tem um atendimento não enviado nesta sessão."}</span><Button size="sm" onClick={()=>go("new")}>Continuar preenchimento</Button></div>}
  {tab==="home"&&<div className="space-y-5">
@@ -226,7 +229,7 @@ export function EmployeePortal({userId,cityId,preview=false}:{userId:string;city
  {!preview&&rows.length>=limit&&limit<1000&&<Button type="button" variant="outline" disabled={q.isFetching} onClick={()=>setLimit(n=>Math.min(n+100,1000))}>Carregar mais registros</Button>}
  <p className="text-xs text-muted-foreground">{rows.length} procedimento(s) carregado(s). A busca e os filtros se aplicam a esses registros.{limit>=1000?" Limite de consulta: 1.000 procedimentos.":""}</p>
  </CardContent></Card>}
- <FloatingSupport key={userId} userId={userId} preview={preview} open={supportOpen} onOpenChange={setSupportOpen}/>
- {!preview&&<LabProtAssistant key={"assistant:"+userId} portal="employee" page={tab} screen={tab==="new"?["patient","attendance","procedures","review"][step-1]:undefined} onNavigate={target=>{if(target==="home"||target==="new"||target==="history"||target==="support")go(target);}}/>}
+ <FloatingSupport key={userId} userId={userId} preview={preview} open={supportOpen} onOpenChange={setSupportOpen} menuButton={supportMenuRef.current}/>
+ {!preview&&<LabProtAssistant key={"assistant:"+userId} portal="employee" page={tab} peerOpen={supportOpen} onOpenChange={open=>{if(open&&window.innerWidth<1120)setSupportOpen(false);}} screen={tab==="new"?["patient","attendance","procedures","review"][step-1]:undefined} onNavigate={target=>{if(target==="home"||target==="new"||target==="history"||target==="support")go(target);}}/>}
  </div>;
 }
