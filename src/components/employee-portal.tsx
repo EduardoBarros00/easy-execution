@@ -149,6 +149,11 @@ export function EmployeePortal({userId,cityId,preview=false}:{userId:string;city
  function invalidStep(){for(const n of [1,2,3]){const message=validatePart(n);if(message)return {n,message};}return null;}
  function prepare(e:React.FormEvent){e.preventDefault();if(pending||busy)return;const message=validatePart(step);if(message){setError(message);return;}if(step<3){moveStep(step+1);return;}const invalid=invalidStep();if(invalid){moveStep(invalid.n);setError(invalid.message);return;}moveStep(4);}
  function finish(){setPending(null);resetDraft();openHistory();void qc.invalidateQueries({queryKey:["my-intakes",userId]});}
+ async function completeSavedBatch(batch:string){
+  try{await startOrders(batch);toast.success(editing?"Correção registrada. Original preservado.":"Atendimento registrado e encaminhado à produção.");}
+  catch{toast.warning("Atendimento salvo. Para concluir a geração da OS, use Gerar OS / iniciar produção em Meus atendimentos.");}
+  finish();refreshProduction();
+ }
  async function send(){
   if(lock.current)return;const invalid=invalidStep();if(invalid&&!pending){moveStep(invalid.n);setError(invalid.message);return;}
   lock.current=true;setBusy(true);setError("");
@@ -162,10 +167,10 @@ export function EmployeePortal({userId,cityId,preview=false}:{userId:string;city
    // before any retry. The existing unique constraint prevents duplicate procedures.
    const readBatch=async()=>{const {data,error}=await db.from("labpro_intakes").select(fields).eq("submitted_by",userId).eq("city_id",cityId).eq("batch_id",batchId);if(error)throw new Error(error.message);return data as Intake[];};
    const matches=(found:Intake[])=>found.length===payload.length&&payload.every(p=>found.some(r=>r.procedure_name===p.procedure_name&&r.patient_name===p.patient_name&&r.patient_birth_date===p.patient_birth_date&&r.patient_document===p.patient_document&&r.patient_cns===p.patient_cns&&r.patient_sex===p.patient_sex&&r.health_unit===p.health_unit&&r.dentist_name===p.dentist_name&&r.attendance_date===p.attendance_date&&r.notes===p.notes));
-   if(pending){const found=await readBatch();if(matches(found)){await startOrders(batchId);toast.success("Atendimento registrado e encaminhado à produção.");finish();return;}if(found.length)throw new Error("Há registros parciais neste envio. Consulte o histórico e fale com o suporte.");if(invalid){setPending(null);moveStep(invalid.n);setError(invalid.message);return;}}
+   if(pending){const found=await readBatch();if(matches(found)){await completeSavedBatch(batchId);return;}if(found.length)throw new Error("Há registros parciais neste envio. Consulte o histórico e fale com o suporte.");if(invalid){setPending(null);moveStep(invalid.n);setError(invalid.message);return;}}
    const result=editing?await db.rpc("labpro_manage_employee_intake",{target_batch:editing.batch,expected_ids:editing.ids,action_name:"replace",replacement:payload}):await db.from("labpro_intakes").insert(payload.map(row=>({...row,city_id:cityId})));
    if(result.error){const found=await readBatch();if(!matches(found))throw new Error(result.error.message);}
-   await startOrders(batchId);toast.success(editing?"Correção registrada. Original preservado.":"Atendimento registrado e encaminhado à produção.");finish();
+   await completeSavedBatch(batchId);
   }catch(e){setError("Não foi possível confirmar o envio. Tente novamente com os mesmos dados ou consulte o histórico. "+(e instanceof Error?e.message:""));void qc.invalidateQueries({queryKey:["my-intakes",userId]});}
   finally{lock.current=false;setBusy(false);}
  }

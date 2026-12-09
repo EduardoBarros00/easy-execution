@@ -25,7 +25,7 @@ const admin:Guide[] = [
  g("/clientes","Contratantes","cliente contratante cadastro","Abra Contratantes no grupo Cadastros para consultar e gerenciar as entidades contratantes."),
  g("/fornecedores","Fornecedores","fornecedor cadastro","Abra Fornecedores no grupo Cadastros para consultar e administrar os fornecedores."),
  g("/valores-cidade","Valores por Cidade","valor preco tabela precos municipio pagamento","Abra Valores por Cidade no grupo Financeiro. Confira o município e o procedimento antes de consultar ou ajustar um valor. O assistente não consulta valores reais."),
- g("/financeiro","Financeiro","financeiro receita saldo pagamento faturamento","Abra Financeiro no menu. Confira o período, município e filtros exibidos antes de interpretar os totais."),
+ g("/financeiro","Financeiro","financeiro receita saldo pagamento faturamento","Abra Financeiro no menu. Confira os dados e os totais exibidos. Nos lançamentos de receita, a administração pode confirmar recebimento ou reabrir a situação pendente; entrega operacional de OS vinculada a atendimento do funcionário não equivale a pagamento."),
  g("/despesas","Despesas","despesa custo gasto","Abra Despesas para consultar os lançamentos e utilizar as ações de cadastro ou edição que o painel disponibilizar."),
  g("/relatorios","Relatórios","relatorio pdf exportar imprimir boletim","Abra Relatórios. Selecione os filtros disponíveis, confira os dados exibidos e use a opção de exportação ou impressão, quando disponível."),
  g("/configuracoes","Configurações","configuracao ajustes preferencia","Abra Configurações no grupo Gestão. Alterações de configuração devem ser feitas apenas por pessoas autorizadas."),
