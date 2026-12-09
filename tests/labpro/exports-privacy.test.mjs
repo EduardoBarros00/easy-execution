@@ -26,3 +26,9 @@ test("AI accepts operational questions and strips selected control characters", 
   }
   assert.equal(safeText("  Olá\u0000!  "), "Olá!");
 });
+
+test("AI detects identifiers with invisible characters and fullwidth digits", () => {
+  for (const value of ["ＣＰＦ：１２３４５６７８９００", "paciente@exa\u200bmple.invalid", "se\u0000nha: ficticia", "C\u200bPF: 12345678900"]) {
+    assert.equal(containsSensitiveText(value), true);
+  }
+});

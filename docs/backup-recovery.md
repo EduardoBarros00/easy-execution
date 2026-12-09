@@ -1,0 +1,13 @@
+# LabProt — recuperação e continuidade
+## Escopo e situação verificada em 09/12/2026
+Projeto Lovable cffcb24d-fc50-4a57-8d5c-ce090e53249a, repositório EduardoBarros00/easy-execution, branch integracao-preservada-20261207. Não utilizar o projeto FBarros Enfermagem. O banco é gerenciado pela Lovable; não há conexão administrativa direta do Supabase disponível para o LabProt. A API conectada não disponibiliza catálogo de backups, exportação integral ou restauração isolada. Nenhum backup foi criado ou restaurado nesta revisão.
+Inventário por metadados: 24 tabelas public e 5 labpro_security, todas com RLS; nenhum view nesses esquemas. Bucket attachments privado, sem objetos no momento da consulta. O inventário não substitui um dump nem comprova integridade de uma restauração.
+## Procedimento obrigatório antes da publicação
+1. No projeto LabProt, abrir Database/Manage/Backups (nomes podem variar); confirmar último backup, periodicidade, retenção, horário e disponibilidade de exportação. Não clicar em Restore no projeto ativo.
+2. Exportar arquivo integral por recurso oficial da plataforma. Guardar em armazenamento privado criptografado, com acesso restrito e checksum; registrar data, versão do código e esquema. Não colocar dump, dados de pacientes, credenciais ou arquivo .env no GitHub, chat ou armazenamento público.
+3. Fazer cópia separada dos objetos de Storage, quando existirem, e inventário de configurações de Auth, MFA, URLs, funções e nomes dos secrets (sem valores). Backup de banco não é backup dos arquivos.
+4. Restaurar somente em ambiente separado autorizado, sem sincronização com produção e sem cobrança adicional não autorizada. Validar contagens de tabelas, chaves estrangeiras, usuários e escopos, RLS, anexos e exportações; testar login e operações com identidades fictícias. Não enviar dados reais para ambiente de teste sem autorização e proteção adequada.
+5. Registrar resultado, tempo de recuperação, perdas eventuais e evidência de restauração; somente marcar backup homologado depois de concluir. Em incidente real, preservar estado atual antes de decidir restaurar; alinhar interrupção com controlador.
+## Metas propostas, não contratadas
+Backup diário, cópia independente criptografada semanal, teste trimestral de recuperação, RPO de 24h e RTO de 4h como metas iniciais a confirmar com responsável. Retenção e exclusão devem seguir regras contratuais e legais; não habilitar limpeza automática sem aprovação. Não criar infraestrutura paga ou jobs que exportem dados sensíveis para GitHub Actions.
+Referência: https://supabase.com/docs/guides/platform/backups — backups de banco não abrangem objetos Storage; verificar cobertura real da Lovable diretamente no projeto.

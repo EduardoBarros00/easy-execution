@@ -1,11 +1,14 @@
 # Validation against disposable PostgreSQL only; no production credentials.
 # Run from a Git clone of the integration branch, with Bun, Git and Docker Desktop.
-param([switch]$SkipBuild)
+param([switch]$SkipBuild,[switch]$BuildOnly)
 $ErrorActionPreference = "Stop"
 function CheckExit([string]$step) {
   if ($LASTEXITCODE -ne 0) { throw "$step failed (exit $LASTEXITCODE)" }
 }
-foreach ($cmd in @("git","docker","tar")) {
+if ($SkipBuild -and $BuildOnly) { throw "Choose only one validation mode" }
+$commands = @("git","tar")
+if (-not $BuildOnly) { $commands += "docker" }
+foreach ($cmd in $commands) {
   if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) { throw "Missing prerequisite: $cmd" }
 }
 if (-not $SkipBuild -and -not (Get-Command bun -ErrorAction SilentlyContinue)) { throw "Missing prerequisite: bun" }
@@ -38,6 +41,8 @@ try {
     $env:SUPABASE_PUBLISHABLE_KEY = "synthetic-test-key"
     $env:SUPABASE_SERVICE_ROLE_KEY = "synthetic-test-only"
     $env:VITE_SUPABASE_PROJECT_ID = "synthetic-test-only"
+    bun test tests/labpro/exports-privacy.test.mjs
+    CheckExit "unit regression tests"
     bun install --frozen-lockfile
     CheckExit "install"
     bun run build
@@ -48,6 +53,7 @@ try {
     $pushed = $false
     Write-Host "PASS: build and TypeScript"
   }
+  if ($BuildOnly) { return }
   docker run --detach --name $container --env POSTGRES_PASSWORD=synthetic-test-only --env POSTGRES_DB=labpro_test postgres:16
   CheckExit "start disposable PostgreSQL"
   $launched = $true
