@@ -29,56 +29,28 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 });
 
 function Dashboard() {
-  const { data } = useQuery({
-    queryKey: ["dashboard"],
-    queryFn: async () => {
-      const today = new Date();
-      const start30 = new Date(today); start30.setDate(today.getDate() - 30);
-      const [{ data: fin }, { data: os }] = await Promise.all([
-        supabase.from("finance_entries").select("*").gte("created_at", start30.toISOString()),
-        supabase.from("service_orders").select("*").order("created_at", { ascending: false }),
-      ]);
-      return { fin: fin ?? [], os: os ?? [] };
-    },
+  type DashboardData={finance:{total_in:number;total_out:number;pending_count:number;pending_amount:number};orders:{pending:number;producing:number;delivered:number;late:number};recent:{id:string;code:string;patient_name:string;expected_at:string|null;status:"pending"|"in_progress"|"delivered"|"cancelled"}[];chart:{date:string;in:number;out:number}[]};
+  const {data,isPending,isError,refetch,isFetching}=useQuery({
+    queryKey:["dashboard"],
+    queryFn:async({signal})=>{
+      const today=new Date(),start30=new Date(today);start30.setDate(today.getDate()-30);
+      const {data,error}=await (supabase as any).rpc("labpro_admin_dashboard",{start_at:start30.toISOString(),day_key:today.toISOString().slice(0,10)}).abortSignal(signal);
+      if(error||!data?.finance||!data?.orders||!Array.isArray(data.recent)||!Array.isArray(data.chart))throw Error("Indicadores indisponíveis");
+      return data as DashboardData;
+    },staleTime:30000,gcTime:0,retry:false,
   });
-
-  const fin = data?.fin ?? [];
-  const os = data?.os ?? [];
-  const todayStr = new Date().toISOString().slice(0, 10);
-
-  const paidIncome = fin.filter((e) => e.kind === "income" && e.status === "paid");
-  const paidExpense = fin.filter((e) => e.kind === "expense" && e.status === "paid");
-  const totalIn = paidIncome.reduce((s, e) => s + Number(e.amount), 0);
-  const totalOut = paidExpense.reduce((s, e) => s + Number(e.amount), 0);
-  const profit = totalIn - totalOut;
-
-  const inProgress = os.filter((o) => o.status === "in_progress" || o.status === "pending");
-  const pending = os.filter((o) => o.status === "pending");
-  const producing = os.filter((o) => o.status === "in_progress");
-  const delivered = os.filter((o) => o.status === "delivered");
-  const late = os.filter((o) => o.status !== "delivered" && o.status !== "cancelled" && o.expected_at && o.expected_at < todayStr);
-  const pendingPayments = fin.filter((e) => e.kind === "income" && e.status === "pending");
-
-  const days: Record<string, { date: string; in: number; out: number }> = {};
-  for (let i = 13; i >= 0; i--) {
-    const d = new Date(); d.setDate(d.getDate() - i);
-    const k = d.toISOString().slice(0, 10);
-    days[k] = { date: d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }), in: 0, out: 0 };
-  }
-  for (const e of fin) {
-    const k = (e.paid_at ?? e.created_at).slice(0, 10);
-    if (days[k]) {
-      if (e.kind === "income" && e.status === "paid") days[k].in += Number(e.amount);
-      if (e.kind === "expense" && e.status === "paid") days[k].out += Number(e.amount);
-    }
-  }
-  const chartData = Object.values(days);
-
+  if(isPending)return <div role="status" className="space-y-4"><PageHeader title="Indicadores" description="Carregando dados administrativos…"/><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{Array.from({length:4},(_,i)=><div key={i} aria-hidden="true" className="h-28 animate-pulse rounded-xl bg-muted"/>)}</div></div>;
+  if(isError||!data)return <Card><CardContent className="space-y-3 p-5"><p role="alert">Não foi possível consultar os indicadores.</p><Button variant="outline" disabled={isFetching} onClick={()=>void refetch()}>Tentar novamente</Button></CardContent></Card>;
+  const {finance,orders,chart:chartData,recent:os}=data;
+  const todayStr=new Date().toISOString().slice(0,10);
+  const totalIn=Number(finance.total_in),totalOut=Number(finance.total_out),profit=totalIn-totalOut;
+  const pending=orders.pending,producing=orders.producing,delivered=orders.delivered,late=orders.late;
+  const inProgress=pending+producing,pendingPayments=finance.pending_count;
   const productionFlow = [
-    { label: "Aguardando início", value: pending.length, icon: Clock, tone: "bg-warning/10 text-warning" },
-    { label: "Em produção", value: producing.length, icon: Activity, tone: "bg-primary/10 text-primary" },
-    { label: "Entregues", value: delivered.length, icon: CheckCircle2, tone: "bg-success/10 text-success" },
-    { label: "Precisam atenção", value: late.length, icon: AlertTriangle, tone: "bg-destructive/10 text-destructive" },
+    { label: "Aguardando início", value: pending, icon: Clock, tone: "bg-warning/10 text-warning" },
+    { label: "Em produção", value: producing, icon: Activity, tone: "bg-primary/10 text-primary" },
+    { label: "Entregues", value: delivered, icon: CheckCircle2, tone: "bg-success/10 text-success" },
+    { label: "Precisam atenção", value: late, icon: AlertTriangle, tone: "bg-destructive/10 text-destructive" },
   ];
 
   return (
@@ -109,7 +81,7 @@ function Dashboard() {
         <StatCard label="Entradas pagas" value={brl(totalIn)} icon={TrendingUp} tone="success" hint="Últimos 30 dias" />
         <StatCard label="Saídas pagas" value={brl(totalOut)} icon={TrendingDown} tone="destructive" hint="Últimos 30 dias" />
         <StatCard label="Lucro líquido" value={brl(profit)} icon={Wallet} tone="primary" hint="Entradas − saídas" />
-        <StatCard label="OS em andamento" value={inProgress.length} icon={ClipboardList} tone="primary" hint="Pendentes + produção" />
+        <StatCard label="OS em andamento" value={inProgress} icon={ClipboardList} tone="primary" hint="Pendentes + produção" />
       </div>
 
       <Card className="mt-5 overflow-hidden">
@@ -185,9 +157,9 @@ function Dashboard() {
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard label="OS entregues" value={delivered.length} icon={CheckCircle2} tone="success" />
-        <StatCard label="OS atrasadas" value={late.length} icon={AlertTriangle} tone="destructive" />
-        <StatCard label="Pagamentos pendentes" value={pendingPayments.length} icon={Clock} tone="warning" hint={brl(pendingPayments.reduce((s, e) => s + Number(e.amount), 0))} />
+        <StatCard label="OS entregues" value={delivered} icon={CheckCircle2} tone="success" />
+        <StatCard label="OS atrasadas" value={late} icon={AlertTriangle} tone="destructive" />
+        <StatCard label="Pagamentos pendentes" value={pendingPayments} icon={Clock} tone="warning" hint={brl(Number(finance.pending_amount))} />
       </div>
     </>
   );

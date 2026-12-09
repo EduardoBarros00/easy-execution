@@ -1,5 +1,5 @@
 import { lazy,Suspense,useEffect,useRef,useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery,useQueryClient } from "@tanstack/react-query";
 import { usePortalReady } from "@/hooks/use-portal-ready";
 import { recordLogin } from "@/lib/admin-users.functions";
 import { supabase } from "@/integrations/supabase/client";
@@ -11,7 +11,7 @@ import { Card,CardContent,CardHeader,CardTitle,CardDescription } from "@/compone
 import { DentalMark } from "@/components/dental-mark";
 import { toast } from "sonner";
 
-import { brazilUF } from "@/lib/requested-city";
+type SignupMunicipality={name:string;uf:string};
 const EmployeePortal=lazy(()=>import("@/components/employee-portal").then(m=>({default:m.EmployeePortal})));
 const DevPortal=lazy(()=>import("@/components/dev-portal").then(m=>({default:m.DevPortal})));
 
@@ -29,12 +29,15 @@ async function withAccessDeadline<T>(work:PromiseLike<T>):Promise<T>{
 const titles = {admin:"Administração",employee:"Portal de Atendimento Odontológico",dev:"DEV / Owner Center"};
 export function AccessGateway({mode}:{mode:AccessRole}) {
   const [busy,setBusy]=useState(false), [email,setEmail]=useState(""), [password,setPassword]=useState(""), [name,setName]=useState(""), [confirm,setConfirm]=useState("");
-  const [municipality,setMunicipality]=useState(""),[uf,setUf]=useState("CE");
+  const [municipality,setMunicipality]=useState("");
   const [signup,setSignup]=useState(false), [access,setAccess]=useState<AccessState|null>(null), [signed,setSigned]=useState(false), [checking,setChecking]=useState(true);
   const [issue,setIssue]=useState("");
   const [userId,setUserId]=useState("");
   const qc=useQueryClient();
   const portalReady=usePortalReady();
+  const municipalities=useQuery({queryKey:["signup-municipalities"],enabled:mode==="employee"&&signup&&!signed&&!checking&&portalReady,queryFn:async({signal})=>{const {data,error}=await (supabase as any).rpc("labpro_signup_municipalities").abortSignal(signal);if(error||!Array.isArray(data)||!data.every((x:SignupMunicipality)=>typeof x?.name==="string"&&typeof x?.uf==="string"))throw Error("Lista indisponível");return data as SignupMunicipality[];},staleTime:0,gcTime:0,retry:false});
+  const cityKey=(c:SignupMunicipality)=>JSON.stringify([c.name,c.uf]);
+  const selectedCity=municipalities.isError?undefined:municipalities.data?.find(c=>cityKey(c)===municipality);
   const requestVersion=useRef(0), previousUser=useRef<string|null|undefined>(undefined),checkingRequest=useRef<number|null>(null);
   async function check(quiet=false){
     if(quiet&&checkingRequest.current!==null)return;
@@ -85,8 +88,8 @@ export function AccessGateway({mode}:{mode:AccessRole}) {
     try{
       if(signup && mode==="employee"){
         if(password!==confirm) throw new Error("As senhas não conferem.");
-        if(municipality.trim().length<2||!brazilUF.includes(uf))throw new Error("Informe o município desejado e o estado.");
-        const {error}=await supabase.auth.signUp({email:email.trim(),password,options:{data:{full_name:name.trim(),requested_municipality:municipality.trim(),requested_uf:uf},emailRedirectTo:window.location.origin+"/funcionarios"}});
+        if(!selectedCity)throw new Error("Selecione um município cadastrado.");
+        const {error}=await supabase.auth.signUp({email:email.trim(),password,options:{data:{full_name:name.trim(),requested_municipality:selectedCity.name,requested_uf:selectedCity.uf},emailRedirectTo:window.location.origin+"/funcionarios"}});
         if(error) throw error;
         toast.success("Solicitação recebida. Confirme seu e-mail e aguarde a administração.");
         setSignup(false);
@@ -111,12 +114,12 @@ export function AccessGateway({mode}:{mode:AccessRole}) {
       </div>:<form onSubmit={submit} className="space-y-3">
         {issue&&<div className="space-y-2"><p role="alert" className="text-sm text-destructive">{issue}</p><Button type="button" variant="outline" className="w-full" onClick={()=>void check()}>Tentar verificar sessão novamente</Button></div>}
         {signup&&mode==="employee"&&<div><Label htmlFor="name">Nome completo</Label><Input id="name" value={name} onChange={e=>setName(e.target.value)} required maxLength={150}/></div>}
-        {signup&&mode==="employee"&&<div className="space-y-2"><Label htmlFor="requested-municipality">Município desejado *</Label><Input id="requested-municipality" value={municipality} onChange={e=>setMunicipality(e.target.value)} required minLength={2} maxLength={120} placeholder="Ex.: Tejuçuoca"/><Label htmlFor="requested-uf">Estado (UF) *</Label><select id="requested-uf" className="w-full rounded-md border bg-background p-2" value={uf} onChange={e=>setUf(e.target.value)} required>{brazilUF.map(v=><option key={v} value={v}>{v}</option>)}</select><p className="text-xs text-muted-foreground">A escolha é apenas uma solicitação. A administração confirma o município e libera o acesso.</p></div>}
+        {signup&&mode==="employee"&&<div className="space-y-2"><Label htmlFor="requested-municipality">Município desejado *</Label><select id="requested-municipality" className="w-full rounded-md border bg-background p-2" value={selectedCity?municipality:""} onChange={e=>setMunicipality(e.target.value)} required disabled={busy||municipalities.isPending||municipalities.isError}><option value="" disabled>{municipalities.isPending?"Carregando municípios…":"Selecione o município"}</option>{!municipalities.isError&&municipalities.data?.map(c=><option key={cityKey(c)} value={cityKey(c)}>{c.name} — {c.uf}</option>)}</select>{municipalities.isError?<div role="alert" className="text-sm text-destructive">Não foi possível carregar os municípios. <Button type="button" size="sm" variant="outline" onClick={()=>void municipalities.refetch()}>Tentar novamente</Button></div>:municipalities.data?.length===0?<p className="text-sm text-muted-foreground">Nenhum município disponível. Procure a administração.</p>:<p className="text-xs text-muted-foreground">Não encontrou seu município? Solicite o cadastro à administração.</p>}<p className="text-xs text-muted-foreground">A escolha é apenas uma solicitação. A administração confirma o município e libera o acesso.</p></div>}
         <div><Label htmlFor="email">E-mail</Label><Input id="email" type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} required/></div>
         <div><Label htmlFor="password">Senha</Label><Input id="password" type="password" autoComplete={signup?"new-password":"current-password"} value={password} onChange={e=>setPassword(e.target.value)} minLength={signup?8:undefined} required/></div>
         {signup&&mode==="employee"&&<div><Label htmlFor="confirm">Confirmar senha</Label><Input id="confirm" type="password" autoComplete="new-password" value={confirm} onChange={e=>setConfirm(e.target.value)} required/></div>}
-        <Button type="submit" className="w-full" disabled={busy}>{busy?"Aguarde…":signup?"Solicitar cadastro":"Entrar"}</Button>
-        {mode==="employee"&&<Button type="button" variant="ghost" className="w-full" onClick={()=>{setSignup(!signup);setPassword("");setConfirm("");}}>{signup?"Já tenho conta":"Solicitar acesso"}</Button>}
+        <Button type="submit" className="w-full" disabled={busy||(signup&&mode==="employee"&&!selectedCity)}>{busy?"Aguarde…":signup?"Solicitar cadastro":"Entrar"}</Button>
+        {mode==="employee"&&<Button type="button" variant="ghost" className="w-full" onClick={()=>{setSignup(!signup);setMunicipality("");setPassword("");setConfirm("");}}>{signup?"Já tenho conta":"Solicitar acesso"}</Button>}
       </form>}
       <a className="block text-center text-sm text-primary underline" href="/recuperar-senha">Esqueci minha senha</a>
       {mode!=="dev"&&<a className="block rounded-md border px-3 py-2 text-center text-sm font-medium text-primary hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" href="/">← Voltar à escolha de acesso</a>}

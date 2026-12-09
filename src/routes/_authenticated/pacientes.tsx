@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect,useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
@@ -34,21 +34,22 @@ type Patient = {
 function Pacientes() {
   const qc = useQueryClient();
   const [q, setQ] = useState("");
+  const [term,setTerm]=useState(""),[page,setPage]=useState(0);
+  useEffect(()=>{const timer=window.setTimeout(()=>setTerm(q.trim()),300);return()=>window.clearTimeout(timer);},[q]);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Patient | null>(null);
 
-  const { data: patients = [] } = useQuery({
-    queryKey: ["patients"],
-    queryFn: async () => {
-      const { data, error } = await (supabase as any).from("patients").select("*").order("full_name");
-      if (error) throw error;
-      return data as Patient[];
-    },
+  const query=useQuery({
+    queryKey:["patients",term,page],
+    queryFn:async({signal})=>{
+      const {data,error}=await (supabase as any).rpc("labpro_admin_patients_page",{search_text:term,page_number:page}).abortSignal(signal);
+      if(error||!Array.isArray(data?.rows)||typeof data.total!=="number")throw Error("Consulta indisponível");
+      return data as {rows:Patient[];total:number};
+    },staleTime:15000,gcTime:0,retry:false,
   });
-
-  const filtered = patients.filter((p) =>
-    [p.full_name, p.phone, p.email, p.document].some((f) => f?.toLowerCase().includes(q.toLowerCase()))
-  );
+  const filtered=query.isError?[]:query.data?.rows??[];
+  const total=query.data?.total??0,last=Math.max(0,Math.ceil(total/25)-1);
+  useEffect(()=>{if(query.data&&page>last)setPage(last);},[query.data,page,last]);
 
   const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -128,7 +129,7 @@ function Pacientes() {
           <div className="border-b p-3">
             <div className="relative max-w-sm">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar paciente…" className="pl-9" />
+              <Input value={q} maxLength={150} onChange={(e) => {setQ(e.target.value);setPage(0);}} placeholder="Buscar paciente…" className="pl-9" />
             </div>
           </div>
           <Table>
@@ -161,11 +162,13 @@ function Pacientes() {
                   </TableCell>
                 </TableRow>
               ))}
-              {filtered.length === 0 && (
+              {query.isPending?<TableRow><TableCell colSpan={5} className="py-8 text-center" role="status">Carregando pacientes…</TableCell></TableRow>:query.isError?<TableRow><TableCell colSpan={5} className="py-8 text-center"><p role="alert">Não foi possível consultar os pacientes.</p><Button variant="outline" size="sm" onClick={()=>void query.refetch()}>Tentar novamente</Button></TableCell></TableRow>:null}
+              {!query.isPending&&!query.isError&&filtered.length === 0 && (
                 <TableRow><TableCell colSpan={5} className="py-8 text-center text-sm text-muted-foreground">Nenhum paciente</TableCell></TableRow>
               )}
             </TableBody>
           </Table>
+          {!query.isError&&total>0&&<div className="flex flex-wrap items-center justify-between gap-2 border-t p-3"><span className="text-sm text-muted-foreground">{total} paciente(s) · Página {page+1} de {last+1}</span><div className="flex gap-2"><Button variant="outline" disabled={page===0||query.isFetching} onClick={()=>setPage(p=>Math.max(0,p-1))}>Anterior</Button><Button variant="outline" disabled={page>=last||query.isFetching} onClick={()=>setPage(p=>p+1)}>Próxima</Button></div></div>}
         </CardContent>
       </Card>
     </>
