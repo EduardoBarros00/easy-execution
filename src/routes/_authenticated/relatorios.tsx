@@ -1,3 +1,4 @@
+import { csvCell } from "@/lib/report-csv";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -191,11 +192,6 @@ function Relatorios() {
     };
   }, [cityReportOs, additionalCostByOs]);
 
-  const csvCell = (v: unknown) => {
-    let t = String(v);
-    if (/^[=+\-@\t\r]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = `'${t}`;
-    return `"${t.replace(/"/g, '""')}"`;
-  };
   const exportCSV = () => {
     if(!ready||tab!=="cities")return;
     const rows: string[] = [

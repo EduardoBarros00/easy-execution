@@ -1,0 +1,5 @@
+# Homologação: exportação CSV e testes locais
+O CSV mantém valores negativos, campos vazios e aspas escapadas, neutralizando também prefixos de fórmula após espaços e caracteres invisíveis. Isso reduz o risco de fórmulas interpretadas ao abrir relatórios em planilhas, sem modificar dados no banco.
+Testes unitários isolados (Node 22+, não exigem dependências nem acesso ao banco): 
+`node --experimental-strip-types --test tests/labpro/exports-privacy.test.mjs`
+O filtro de privacidade da IA é heurístico e não garante anonimização; os testes cobrem somente padrões exemplificados. Não representam testes de provedores externos ou de autorização. O script PowerShell existente continua disponível para build e testes do esquema base em PostgreSQL descartável; não cobre todas as migrações recentes. O teste de isolamento ampliado com contas fictícias no banco conectado não foi executado por bloqueio da ferramenta. A compilação integral continua bloqueada por indisponibilidade de DNS/clone no ambiente.
