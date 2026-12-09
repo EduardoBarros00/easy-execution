@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
@@ -77,6 +78,7 @@ type ExpenseRow = { id: string; os_id: string; description: string; amount: numb
 type PdfPayload = {
   fileName: string;
   cityName: string;
+  cityId: string | null;
   period: string;
   emittedAt: string;
   beneficiaries: Array<{ patientName: string; superior: string; inferior: string; date: string }>;
@@ -94,6 +96,8 @@ const STATUS_LABEL: Record<string, string> = {
 function Relatorios() {
   const [search, setSearch] = useState("");
   const [tab,setTab]=useState("cities"),[page,setPage]=useState(0),[exporting,setExporting]=useState(false);
+  const [printing,setPrinting]=useState(false);
+  useEffect(()=>{const reset=()=>setPrinting(false);window.addEventListener("afterprint",reset);return()=>window.removeEventListener("afterprint",reset);},[]);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [cityFilter, setCityFilter] = useState<string>("all");
@@ -248,6 +252,7 @@ function Relatorios() {
   };
 
   const buildPdfPayload = (): PdfPayload => {
+    if(cityFilter!=="all"&&!cityMap[cityFilter])throw Error("Município indisponível. Atualize a consulta antes de exportar.");
     const cityName = cityFilter !== "all" && cityMap[cityFilter]
       ? `${cityMap[cityFilter].name} / ${cityMap[cityFilter].uf}`
       : "Todas as cidades";
@@ -259,6 +264,7 @@ function Relatorios() {
     return {
       fileName,
       cityName,
+      cityId:cityFilter==="all"?null:cityFilter,
       period,
       emittedAt: emittedAt || new Date().toLocaleString("pt-BR"),
       beneficiaries:[],
@@ -469,7 +475,7 @@ function Relatorios() {
             <Button onClick={exportPDF} disabled={!ready||tab!=="cities"||exporting} variant="default" className="no-print">
               <FileText className="mr-2 h-4 w-4" /> Baixar PDF
             </Button>
-            <Button onClick={() => window.print()} disabled={!ready} variant="outline" className="no-print">
+            <Button onClick={() => {if(!ready||printing)return;flushSync(()=>setPrinting(true));try{window.print();}catch{setPrinting(false);toast.error("Não foi possível abrir a impressão.");}}} disabled={!ready||printing} variant="outline" className="no-print">
               <Printer className="mr-2 h-4 w-4" /> Imprimir
             </Button>
           </>
@@ -642,6 +648,7 @@ function Relatorios() {
           <Card className="screen-only">
             <CardHeader><CardTitle>Detalhamento</CardTitle></CardHeader>
             <CardContent>
+              {cityReportOs.length>50&&!printing&&<p className="text-xs text-muted-foreground">Exibindo página {page+1}. Para imprimir o recorte completo, use o botão Imprimir do relatório.</p>}
               {cityReportOs.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Nenhuma OS no período/cidade selecionados.</p>
               ) : (
@@ -667,7 +674,7 @@ function Relatorios() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {cityReportOs.slice(page*50,(page+1)*50).map((o) => {
+                      {(printing?cityReportOs:cityReportOs.slice(page*50,(page+1)*50)).map((o) => {
                         const city = o.city_id ? cityMap[o.city_id] : undefined;
                         const exps = expensesByOs[o.id] ?? [];
                         const expTotal = Number(additionalCostByOs[o.id] ?? 0);

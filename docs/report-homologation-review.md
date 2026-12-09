@@ -1,0 +1,3 @@
+# Revisão de homologação — relatórios
+A impressão acionada pelo botão do relatório monta todo o recorte antes de chamar window.print; ao fechar a impressão, volta à paginação. Ctrl+P continua imprimindo a página visível, identificada por aviso. PDF envia identificador municipal e valida sua existência na resposta autorizada; clientes antigos usam nome + UF exatos. A tela não amplia silenciosamente para todos os municípios quando o município selecionado está indisponível. Não há alteração de valores ou do banco.
+Ainda necessário testar em navegador autenticado, inclusive impressão de mais de 50 OS, filtros e PDF. A verificação estática não substitui build. O ambiente local não resolve github.com; não foi possível clonar/instalar dependências.

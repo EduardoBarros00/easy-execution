@@ -82,6 +82,7 @@ const summarySchema = z.object({
 const reportPdfSchema = z.object({
   fileName: z.string().min(1).max(180),
   cityName: z.string().min(1).max(180),
+  cityId: z.string().uuid().nullable().optional(),
   period: z.string().min(1).max(180),
   emittedAt: z.string().min(1).max(80),
   beneficiaries: z.array(beneficiarySchema).max(2000),
@@ -203,19 +204,23 @@ function canonicalServiceDescription(order: ClassifiedOrder) {
 }
 
 async function loadLiveReportData(supabase: any, payload: ReportPdfPayload): Promise<LiveReportData[] | null> {
-  const allCities = payload.cityName.toLowerCase().includes("todas as cidades");
-  const { from, to } = parsePeriod(payload.period);
-
+  const allCities=payload.cityId!==undefined?payload.cityId===null:payload.cityName.trim().toLowerCase()==="todas as cidades";
+  const {from,to}=parsePeriod(payload.period);
   let targetCity:string|null=null;
   if(!allCities){
-    const requestedCityName=payload.cityName.split(" / ")[0].trim();
-    const {data,error}=await supabase.from("cities").select("id").eq("name",requestedCityName).maybeSingle();
-    if(error||!data?.id)throw Error("Município indisponível");
-    targetCity=data.id;
+    if(payload.cityId){targetCity=payload.cityId;}
+    else{
+      const parts=payload.cityName.split(" / ");
+      if(parts.length!==2)throw Error("Município inválido");
+      const {data,error}=await supabase.from("cities").select("id").eq("name",parts[0].trim()).eq("uf",parts[1].trim()).maybeSingle();
+      if(error||!data?.id)throw Error("Município indisponível");
+      targetCity=data.id;
+    }
   }
   const {data,error}=await supabase.rpc("labpro_admin_report_data",{report_mode:"pdf",target_city:targetCity,date_from:from,date_to:to});
   if(error||!Array.isArray(data?.os)||!Array.isArray(data.cities)||!Array.isArray(data.types)||!Array.isArray(data.prices))throw Error("Relatório indisponível");
   const reportCities=(data.cities as {id:string;name:string;uf:string}[]).filter(c=>!targetCity||c.id===targetCity);
+  if(targetCity&&reportCities.length!==1)throw Error("Município indisponível");
   const typeRows=data.types,orderRows=data.os,priceRows=data.prices;
   const typeMap = new Map<string, string>((typeRows ?? []).map((row: any) => [row.id, row.name]));
 
