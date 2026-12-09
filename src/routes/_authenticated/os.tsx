@@ -148,6 +148,8 @@ function OS() {
   const qc = useQueryClient();
   const isMobile = useIsMobile();
   const [q, setQ] = useState("");
+  const [term,setTerm]=useState(""),[page,setPage]=useState(0);
+  useEffect(()=>{const timer=window.setTimeout(()=>{setTerm(q.trim());setPage(0);},300);return()=>window.clearTimeout(timer);},[q]);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<ServiceOrder | null>(null);
   const [saving, setSaving] = useState(false);
@@ -185,14 +187,18 @@ function OS() {
     setExpectedAt(addDaysLocal(base, 10));
   };
 
-  const { data: orders = [], isLoading } = useQuery({
-    queryKey: ["service_orders"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("service_orders").select("*").order("created_at", { ascending: false });
-      if (error) throw error;
-      return data as ServiceOrder[];
-    },
+  const orderQuery=useQuery({
+    queryKey:["service_orders",term,page],
+    queryFn:async({signal})=>{
+      const {data,error}=await (supabase as any).rpc("labpro_admin_orders_page",{search_text:term,page_number:page}).abortSignal(signal);
+      if(error||!Array.isArray(data?.rows)||typeof data.total!=="number"||!data.expenses)throw Error("Consulta indisponível");
+      return data as {rows:ServiceOrder[];total:number;expenses:Record<string,number>};
+    },staleTime:15000,gcTime:0,retry:false,
   });
+  const isLoading=orderQuery.isPending;
+  const orders=orderQuery.isError?[]:orderQuery.data?.rows??[];
+  const total=orderQuery.data?.total??0,last=Math.max(0,Math.ceil(total/25)-1);
+  useEffect(()=>{if(orderQuery.data&&page>last)setPage(last);},[orderQuery.data,page,last]);
 
   const { data: clients = [], isLoading: clientsLoading, isError: clientsError } = useQuery({
     queryKey: ["clients-mini"],
@@ -260,13 +266,13 @@ function OS() {
     },
   });
 
-  const { data: allExpenses = [] } = useQuery({
-    queryKey: ["os_expenses_all"],
-    queryFn: async () => {
-      const { data, error } = await (supabase as any).from("os_expenses").select("*");
-      if (error) throw error;
-      return data as { id: string; os_id: string; description: string; amount: number }[];
-    },
+  const unitsQuery=useQuery({
+    queryKey:["order-units",cityId],enabled:open&&!!cityId,
+    queryFn:async({signal})=>{
+      const {data,error}=await (supabase as any).rpc("labpro_admin_order_units",{target_city:cityId}).abortSignal(signal);
+      if(error||!Array.isArray(data))throw Error("Sugestões indisponíveis");
+      return data as string[];
+    },staleTime:30000,gcTime:0,retry:false,
   });
 
   const filteredPatients = useMemo(() => {
@@ -335,15 +341,8 @@ function OS() {
 
   const selectedServiceOptionValue = pricedServiceCode && arcade ? `${typeId}::${arcade}` : typeId;
 
-  const ubsHistory = useMemo(
-    () => Array.from(new Set(orders.filter((o) => o.city_id === cityId).map((o) => (o.health_unit ?? "").trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, "pt-BR")),
-    [orders, cityId],
-  );
-
-  const expensesByOs = allExpenses.reduce<Record<string, number>>((m, e) => {
-    m[e.os_id] = (m[e.os_id] ?? 0) + Number(e.amount);
-    return m;
-  }, {});
+  const ubsHistory=unitsQuery.isError?[]:unitsQuery.data??[];
+  const expensesByOs=orderQuery.isError?{}:orderQuery.data?.expenses??{};
 
   useEffect(() => {
     if (priceManuallyEdited) return;
@@ -592,6 +591,7 @@ function OS() {
     setEditing(null);
     qc.invalidateQueries({ queryKey: ["service_orders"] });
     qc.invalidateQueries({ queryKey: ["os_expenses_all"] });
+    qc.invalidateQueries({ queryKey: ["order-units"] });
     qc.invalidateQueries({ queryKey: ["finance_entries"] });
     qc.invalidateQueries({ queryKey: ["relatorios-full"] });
     qc.invalidateQueries({ queryKey: ["dashboard"] });
@@ -606,12 +606,13 @@ function OS() {
     toast.success("Excluído");
     qc.invalidateQueries({ queryKey: ["service_orders"] });
     qc.invalidateQueries({ queryKey: ["os_expenses_all"] });
+    qc.invalidateQueries({ queryKey: ["order-units"] });
     qc.invalidateQueries({ queryKey: ["finance_entries"] });
     qc.invalidateQueries({ queryKey: ["relatorios-full"] });
     qc.invalidateQueries({ queryKey: ["dashboard"] });
   };
 
-  const filtered = orders.filter((o) => [o.code, o.patient_name].some((f) => f?.toLowerCase().includes(q.toLowerCase())));
+  const filtered = orders;
   const brl = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const contractorLabel = (order: ServiceOrder) => order.contractor_name || clients.find((x) => x.id === order.client_id)?.contractor_name || "—";
 
@@ -801,9 +802,10 @@ function OS() {
         <CardContent className="p-0">
           <div className="flex flex-col gap-3 border-b border-border/60 bg-muted/15 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div><p className="text-sm font-semibold">Ordens cadastradas</p><p className="text-xs text-muted-foreground">Consulte e acompanhe a produção do laboratório</p></div>
-            <div className="relative w-full sm:max-w-sm"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por código ou paciente…" className="bg-background pl-9" /></div>
+            <div className="relative w-full sm:max-w-sm"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input value={q} maxLength={150} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por código ou paciente…" className="bg-background pl-9" /></div>
           </div>
 
+          {isLoading&&<p role="status" className="p-5 text-sm text-muted-foreground">Carregando ordens de serviço…</p>}{orderQuery.isError&&<div role="alert" className="space-y-2 p-4"><p>Não foi possível consultar as ordens.</p><Button variant="outline" onClick={()=>void orderQuery.refetch()}>Tentar novamente</Button></div>}
           <div className="divide-y divide-border/70 md:hidden">
             {filtered.map((order) => {
               const city = cities.find((item) => item.id === order.city_id);
@@ -817,7 +819,7 @@ function OS() {
                 <div className="grid grid-cols-2 gap-2"><Button variant="outline" className="h-11" onClick={() => openEdit(order)}><Edit className="mr-2 h-4 w-4" /> Editar</Button><Button variant="outline" className="h-11 text-destructive" onClick={() => remove(order.id)}><Trash2 className="mr-2 h-4 w-4" /> Excluir</Button></div>
               </article>;
             })}
-            {!isLoading && filtered.length === 0 && <p className="px-4 py-10 text-center text-sm text-muted-foreground">Nenhuma OS cadastrada</p>}
+            {!isLoading && !orderQuery.isError && filtered.length === 0 && <p className="px-4 py-10 text-center text-sm text-muted-foreground">Nenhuma OS cadastrada</p>}
           </div>
 
           <div className="hidden overflow-x-auto md:block">
@@ -830,10 +832,11 @@ function OS() {
                   const profit = Number(order.price) - totalCost;
                   return <TableRow key={order.id}><TableCell className="font-mono text-xs">{order.code}</TableCell><TableCell><div className="min-w-[190px] font-medium text-foreground">{contractorLabel(order)}</div></TableCell><TableCell className="max-w-[120px] truncate font-medium">{order.patient_name}</TableCell><TableCell className="text-sm">{city ? `${city.name}/${city.uf}` : "—"}</TableCell><TableCell><StatusBadge status={order.status} /></TableCell><TableCell className="text-right">{brl(Number(order.price))}</TableCell><TableCell className="text-right text-destructive">{brl(totalCost)}</TableCell><TableCell className={`text-right font-medium ${profit >= 0 ? "text-emerald-600" : "text-destructive"}`}>{brl(profit)}</TableCell><TableCell className="text-right"><div className="flex justify-end gap-1"><Button aria-label={`Editar ${order.code}`} size="icon" variant="ghost" onClick={() => openEdit(order)}><Edit className="h-4 w-4" /></Button><Button aria-label={`Excluir ${order.code}`} size="icon" variant="ghost" onClick={() => remove(order.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button></div></TableCell></TableRow>;
                 })}
-                {!isLoading && filtered.length === 0 && <TableRow><TableCell colSpan={9} className="py-8 text-center text-sm text-muted-foreground">Nenhuma OS cadastrada</TableCell></TableRow>}
+                {!isLoading && !orderQuery.isError && filtered.length === 0 && <TableRow><TableCell colSpan={9} className="py-8 text-center text-sm text-muted-foreground">Nenhuma OS cadastrada</TableCell></TableRow>}
               </TableBody>
             </Table>
           </div>
+          {!orderQuery.isError&&total>0&&<div className="flex flex-wrap items-center justify-between gap-2 border-t p-4"><span className="text-sm text-muted-foreground">{total} ordem(ns) · Página {page+1} de {last+1}</span><div className="flex gap-2"><Button variant="outline" disabled={page===0||orderQuery.isFetching} onClick={()=>setPage(p=>Math.max(0,p-1))}>Anterior</Button><Button variant="outline" disabled={page>=last||orderQuery.isFetching} onClick={()=>setPage(p=>p+1)}>Próxima</Button></div></div>}
         </CardContent>
       </Card>
     </>

@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery,useQueryClient } from "@tanstack/react-query";
-import {useState} from "react";
+import {useEffect,useState} from "react";
 import {Button} from "@/components/ui/button";
 import {toast} from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -17,42 +17,32 @@ export const Route = createFileRoute("/_authenticated/financeiro")({
   component: Financeiro,
 });
 
-type OS = {
-  id: string;
-  price: number | null;
-  cost: number | null;
-  status: string;
-  client_id: string | null;
-  technician_id: string | null;
-  dentist_name: string | null;
-  contractor_name: string | null;
-  created_at: string;
-  patient_name: string | null;
-  code: string;
-};
-
+type Group={count:number;cost:number;revenue:number};
+type Summary={revenue:number;cost:number;supplierExpense:number;byTech:(Group&{id:string|null;name:string})[];byContractor:(Group&{id:string|null;contractor:string;dentist:string})[];bySupplier:{name:string;count:number;total:number;avg:number}[];byStatus:(Group&{status:string})[]};
+type Entry={id:string;created_at:string;description:string|null;kind:string;status:string;amount:number};
 function Financeiro() {
  const qc=useQueryClient();const [saving,setSaving]=useState<string|null>(null);
- async function changePayment(id:string,paid:boolean){if(saving||!window.confirm(paid?"Confirmar recebimento deste lançamento?":"Reabrir este lançamento como pendente?"))return;setSaving(id);try{const {data,error}=await supabase.from("finance_entries").update({status:paid?"paid":"pending",paid_at:paid?new Date().toISOString().slice(0,10):null}).eq("id",id).eq("kind","income").select("id").maybeSingle();if(error||!data)throw Error("Não foi possível alterar o pagamento.");toast.success(paid?"Recebimento confirmado.":"Lançamento reaberto.");void qc.invalidateQueries({queryKey:["finance_entries"]});}catch{toast.error("Não foi possível atualizar o pagamento.");}finally{setSaving(null);}}
+ async function changePayment(id:string,paid:boolean){if(saving||!window.confirm(paid?"Confirmar recebimento deste lançamento?":"Reabrir este lançamento como pendente?"))return;setSaving(id);try{const {data,error}=await supabase.from("finance_entries").update({status:paid?"paid":"pending",paid_at:paid?new Date().toISOString().slice(0,10):null}).eq("id",id).eq("kind","income").select("id").maybeSingle();if(error||!data)throw Error("Não foi possível alterar o pagamento.");toast.success(paid?"Recebimento confirmado.":"Lançamento reaberto.");void qc.invalidateQueries({queryKey:["finance_entries"]});void qc.invalidateQueries({queryKey:["dashboard"]});void qc.invalidateQueries({queryKey:["relatorios-full"]});}catch{toast.error("Não foi possível atualizar o pagamento.");}finally{setSaving(null);}}
 
-  const { data: entries = [] } = useQuery({
-    queryKey: ["finance_entries"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("finance_entries")
-        .select("*")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
-
-  const { data: orders = [] } = useQuery({
-    queryKey: ["service_orders_fin"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("service_orders").select("*");
-      if (error) throw error;
-      return (data ?? []) as OS[];
+  const [page,setPage]=useState(0),[kind,setKind]=useState("all"),[entryStatus,setEntryStatus]=useState("all");
+  const summary=useQuery({queryKey:["finance_entries","summary"],queryFn:async({signal})=>{
+    const {data,error}=await (supabase as any).rpc("labpro_admin_finance_summary").abortSignal(signal);
+    if(error||!data||typeof data.revenue!=="number"||!Array.isArray(data.byTech)||!Array.isArray(data.byContractor)||!Array.isArray(data.bySupplier)||!Array.isArray(data.byStatus))throw Error("Resumo indisponível");
+    return data as Summary;
+  },staleTime:30000,gcTime:0,retry:false});
+  const list=useQuery({queryKey:["finance_entries","page",page,kind,entryStatus],queryFn:async({signal})=>{
+    const {data,error}=await (supabase as any).rpc("labpro_admin_finance_page",{page_number:page,entry_kind:kind,entry_status:entryStatus}).abortSignal(signal);
+    if(error||!Array.isArray(data?.rows)||typeof data.total!=="number")throw Error("Lançamentos indisponíveis");
+    return data as {rows:Entry[];total:number};
+  },staleTime:15000,gcTime:0,retry:false});
+  const total=list.data?.total??0,last=Math.max(0,Math.ceil(total/20)-1);
+  useEffect(()=>{if(list.data&&page>last)setPage(last);},[list.data,page,last]);
+  const entries=list.isError?[]:list.data?.rows??[];
+  if(summary.isPending)return <div role="status" className="space-y-3"><PageHeader title="Financeiro" description="Carregando indicadores…"/><div className="grid gap-3 md:grid-cols-4">{Array.from({length:4},(_,i)=><div key={i} aria-hidden="true" className="h-28 animate-pulse rounded-xl bg-muted"/>)}</div></div>;
+  if(summary.isError||!summary.data)return <Card><CardContent className="space-y-3 p-5"><p role="alert">Não foi possível consultar o resumo financeiro.</p><Button variant="outline" onClick={()=>void summary.refetch()}>Tentar novamente</Button></CardContent></Card>;
+  const {revenue:totalRevenue,cost:totalCost,supplierExpense,byTech,byContractor,bySupplier,byStatus}=summary.data;
+  const totalProfit=totalRevenue-totalCost-supplierExpense;
+  return (data ?? []) as OS[];
     },
   });
 
@@ -158,12 +148,12 @@ function Financeiro() {
         <Card>
           <CardHeader><CardTitle className="flex items-center gap-2"><UserCog className="h-4 w-4" /> Gastos por Protético</CardTitle></CardHeader>
           <CardContent>
-            {byTech.size === 0 ? <p className="text-sm text-muted-foreground">Sem dados.</p> : (
+            {byTech.length === 0 ? <p className="text-sm text-muted-foreground">Sem dados.</p> : (
               <Table>
                 <TableHeader><TableRow><TableHead>Protético</TableHead><TableHead className="text-right">OS</TableHead><TableHead className="text-right">Custo</TableHead><TableHead className="text-right">Média</TableHead></TableRow></TableHeader>
                 <TableBody>
-                  {[...byTech.values()].sort((a,b)=>b.cost-a.cost).map((t) => (
-                    <TableRow key={t.name}>
+                  {[...byTech].sort((a,b)=>b.cost-a.cost).map((t) => (
+                    <TableRow key={t.id??"sem"}>
                       <TableCell>{t.name}</TableCell>
                       <TableCell className="text-right">{t.count}</TableCell>
                       <TableCell className="text-right font-medium">{brl(t.cost)}</TableCell>
@@ -179,11 +169,11 @@ function Financeiro() {
         <Card>
           <CardHeader><CardTitle className="flex items-center gap-2"><Truck className="h-4 w-4" /> Gastos por Fornecedor</CardTitle></CardHeader>
           <CardContent>
-            {bySupplier.size === 0 ? <p className="text-sm text-muted-foreground">Sem despesas registradas.</p> : (
+            {bySupplier.length === 0 ? <p className="text-sm text-muted-foreground">Sem despesas registradas.</p> : (
               <Table>
                 <TableHeader><TableRow><TableHead>Descrição</TableHead><TableHead className="text-right">Qtd</TableHead><TableHead className="text-right">Total</TableHead><TableHead className="text-right">Média</TableHead></TableRow></TableHeader>
                 <TableBody>
-                  {[...bySupplier.values()].sort((a,b)=>b.total-a.total).map((s) => (
+                  {[...bySupplier].sort((a,b)=>b.total-a.total).map((s) => (
                     <TableRow key={s.name}>
                       <TableCell className="max-w-[220px] truncate">{s.name}</TableCell>
                       <TableCell className="text-right">{s.count}</TableCell>
@@ -200,12 +190,12 @@ function Financeiro() {
         <Card className="lg:col-span-2">
           <CardHeader><CardTitle className="flex items-center gap-2"><Stethoscope className="h-4 w-4" /> Receita por Contratante / Dentista</CardTitle></CardHeader>
           <CardContent>
-            {byContractor.size === 0 ? <p className="text-sm text-muted-foreground">Sem dados.</p> : (
+            {byContractor.length === 0 ? <p className="text-sm text-muted-foreground">Sem dados.</p> : (
               <Table>
                 <TableHeader><TableRow><TableHead>Contratante</TableHead><TableHead>Dentista</TableHead><TableHead className="text-right">OS</TableHead><TableHead className="text-right">Receita</TableHead><TableHead className="text-right">Custo</TableHead><TableHead className="text-right">Lucro</TableHead></TableRow></TableHeader>
                 <TableBody>
-                  {[...byContractor.values()].sort((a,b)=>b.revenue-a.revenue).map((c) => (
-                    <TableRow key={c.contractor + c.dentist}>
+                  {[...byContractor].sort((a,b)=>b.revenue-a.revenue).map((c) => (
+                    <TableRow key={JSON.stringify([c.id,c.contractor])}>
                       <TableCell className="font-medium">{c.contractor}</TableCell>
                       <TableCell className="text-muted-foreground">{c.dentist}</TableCell>
                       <TableCell className="text-right">{c.count}</TableCell>
@@ -223,11 +213,11 @@ function Financeiro() {
         <Card className="lg:col-span-2">
           <CardHeader><CardTitle>Média de Despesa por Status</CardTitle></CardHeader>
           <CardContent>
-            {byStatus.size === 0 ? <p className="text-sm text-muted-foreground">Sem dados.</p> : (
+            {byStatus.length === 0 ? <p className="text-sm text-muted-foreground">Sem dados.</p> : (
               <Table>
                 <TableHeader><TableRow><TableHead>Status</TableHead><TableHead className="text-right">OS</TableHead><TableHead className="text-right">Receita Total</TableHead><TableHead className="text-right">Custo Total</TableHead><TableHead className="text-right">Custo Médio</TableHead><TableHead className="text-right">Lucro</TableHead></TableRow></TableHeader>
                 <TableBody>
-                  {[...byStatus.values()].map((s) => (
+                  {[...byStatus].map((s) => (
                     <TableRow key={s.status}>
                       <TableCell><Badge variant="outline" className="capitalize">{s.status}</Badge></TableCell>
                       <TableCell className="text-right">{s.count}</TableCell>
@@ -247,7 +237,8 @@ function Financeiro() {
       <Card>
         <CardHeader><CardTitle>Lançamentos Recentes</CardTitle><p className="text-sm text-muted-foreground">Nas ordens vinculadas aos atendimentos dos funcionários, a entrega é operacional; confirme o recebimento financeiro separadamente.</p></CardHeader>
         <CardContent>
-          {entries.length === 0 ? (
+          <div className="mb-4 flex flex-wrap gap-2"><label className="text-sm">Tipo <select aria-label="Tipo de lançamento" className="ml-1 rounded-md border bg-background p-2" value={kind} onChange={e=>{setKind(e.target.value);setPage(0);}}><option value="all">Todos</option><option value="income">Receitas</option><option value="expense">Despesas</option></select></label><label className="text-sm">Situação <select aria-label="Situação financeira" className="ml-1 rounded-md border bg-background p-2" value={entryStatus} onChange={e=>{setEntryStatus(e.target.value);setPage(0);}}><option value="all">Todas</option><option value="pending">Pendentes</option><option value="paid">Pagos</option></select></label></div>
+          {list.isPending?<p role="status">Carregando lançamentos…</p>:list.isError?<div role="alert" className="space-y-2"><p>Não foi possível consultar os lançamentos.</p><Button variant="outline" onClick={()=>void list.refetch()}>Tentar novamente</Button></div>:entries.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nenhum lançamento registrado.</p>
           ) : (
             <Table>
@@ -261,7 +252,7 @@ function Financeiro() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {entries.slice(0, 20).map((e) => (
+                {entries.map((e) => (
                   <TableRow key={e.id}>
                     <TableCell>{fmtDate(e.created_at)}</TableCell>
                     <TableCell>{e.description ?? "—"}</TableCell>
@@ -277,6 +268,7 @@ function Financeiro() {
               </TableBody>
             </Table>
           )}
+          {!list.isError&&total>0&&<div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3"><span className="text-sm text-muted-foreground">{total} lançamento(s) · Página {page+1} de {last+1}</span><div className="flex gap-2"><Button variant="outline" disabled={page===0||list.isFetching} onClick={()=>setPage(p=>Math.max(0,p-1))}>Anterior</Button><Button variant="outline" disabled={page>=last||list.isFetching} onClick={()=>setPage(p=>p+1)}>Próxima</Button></div></div>}
         </CardContent>
       </Card>
     </div>
