@@ -16,7 +16,7 @@ function PortalSelection() {
         <header className="mb-9 text-center">
           <DentalMark className="mx-auto mb-4 h-16 w-16 bg-[#1F5F8B] text-white"/>
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#496B82]">Sistema de gestão odontológica</p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">LabProt <span className="text-[#1F5F8B]">2</span></h1>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">LabProt</h1>
           <h2 className="mt-6 text-xl font-semibold sm:text-2xl">Bem-vindo ao LabProt</h2>
           <p className="mt-2 text-sm text-[#496B82] sm:text-base">Escolha sua área de acesso para entrar no sistema.</p>
         </header>

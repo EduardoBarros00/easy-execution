@@ -56,7 +56,7 @@ function PasswordRecovery(){
   }catch(e){toast.error(e instanceof Error?e.message:"Não foi possível atualizar a senha.");}
   finally{setBusy(false);}
  }
- return <main className="flex min-h-screen items-center justify-center bg-background p-5"><Card className="w-full max-w-md"><CardHeader><CardTitle>Recuperação de senha</CardTitle><CardDescription>LABPRO 2 · Acesso seguro</CardDescription></CardHeader><CardContent className="space-y-4">
+ return <main className="flex min-h-screen items-center justify-center bg-background p-5"><Card className="w-full max-w-md"><CardHeader><CardTitle>Recuperação de senha</CardTitle><CardDescription>LabProt · Acesso seguro</CardDescription></CardHeader><CardContent className="space-y-4">
  {checking?<p role="status">Verificando sessão…</p>:account?<form className="space-y-3" onSubmit={save}>
  <p className="text-sm">Alterar a senha da conta autenticada: <strong>{account.email}</strong>. Confira o endereço antes de continuar.</p>
  <div><Label htmlFor="new-password">Nova senha</Label><Input id="new-password" type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)} minLength={12} required/></div>

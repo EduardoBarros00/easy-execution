@@ -1,4 +1,4 @@
-# LABPRO 2 — etapa 1: controle de acesso (preparação)
+# LabProt — etapa 1: controle de acesso (preparação)
  
 Base integrada: d5c5b776251bc651d2b855488d14dde1f2351869. Os dois históricos originais permanecem em branches de segurança. A cópia interna labpro_backup_20261207 contém 20 tabelas e 406 linhas, com hashes revalidados em 07/12/2026. A captura da Lovable mostra backups diários; restauração integral ainda não testada.
 

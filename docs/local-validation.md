@@ -1,4 +1,4 @@
-# Executar validação local do LABPRO 2 (sem produção)
+# Executar validação local do LabProt (sem produção)
 
 A execução inicial do GitHub Actions (47942470307) terminou em 3 segundos nos dois jobs, sem etapas registradas nem runner atribuído. Os logs não estavam disponíveis. Isso não comprova falha do código nem aprovação dos testes.
 
