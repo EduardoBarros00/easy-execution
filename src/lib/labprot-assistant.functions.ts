@@ -64,12 +64,8 @@ export const askLabProtAssistant=createServerFn({method:"POST"})
   ].join("\n");
   const result=await converse(context.userId,system,[...history,{role:"user",content:q}]);
   if(result.status==="ok"){
-   try{
-    const raw=result.reply.replace(/^\s*```(?:json)?\s*/i,"").replace(/\s*```\s*$/,"");
-    const parsed=z.object({answer:z.string().trim().min(1).max(4000),target:z.string().max(80).nullable()}).parse(JSON.parse(raw));
-    const target=list.find(x=>x.id===parsed.target);
-    if(!containsSensitiveText(parsed.answer))return {answer:parsed.answer,target:target?.id??null,label:target?.label??null,mode:"ai" as const};
-   }catch{/* Invalid structured response: use the verified local guide. */}
+   const target=list.find(x=>x.id===result.reply.target);
+   return {answer:result.reply.answer,target:target?.id??null,label:target?.label??null,mode:"ai" as const};
   }
   const normalized=q.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
   const greeting=/^(oi|ola|bom dia|boa tarde|boa noite|teste|testando|tudo bem|obrigad[oa])[!?. ]*$/i.test(normalized);

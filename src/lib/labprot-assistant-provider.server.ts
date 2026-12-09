@@ -1,4 +1,6 @@
 import process from "node:process";
+import { z } from "zod";
+import { containsSensitiveText } from "./labprot-assistant-privacy";
 type Turn={role:"user"|"assistant";content:string};
 type Provider={name:"groq"|"gemini"|"openrouter";key:string|undefined;model:string;url:string};
 const recent=new Map<string,{since:number;count:number}>();
@@ -39,7 +41,11 @@ export async function converse(userId:string,system:string,turns:Turn[]){
    if(!res.ok)continue;
    const json=await res.json();
    const reply=json?.choices?.[0]?.message?.content;
-   if(typeof reply==="string"&&reply.trim()&&reply.length<=12000)return {status:"ok" as const,reply:reply.trim(),provider:p.name,model:p.model};
+   if(typeof reply!=="string"||!reply.trim()||reply.length>12000)continue;
+   const raw=reply.replace(/^\s*```(?:json)?\s*/i,"").replace(/\s*```\s*$/,"");
+   const parsed=z.object({answer:z.string().trim().min(1).max(4000),target:z.string().max(80).nullable()}).parse(JSON.parse(raw));
+   if(containsSensitiveText(parsed.answer))continue;
+   return {status:"ok" as const,reply:parsed,provider:p.name,model:p.model};
   }catch{/* Never log prompts, secrets, or provider payloads. */}
  }
  return {status:"unavailable" as const};
