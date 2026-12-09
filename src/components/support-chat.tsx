@@ -5,6 +5,7 @@ import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {Headset,MessageCircle,Send,Search,ArrowLeft,Plus,Check,LockKeyhole,RefreshCw,UserRound,Minus} from "lucide-react";
 import {toast} from "sonner";
+import {SupportHours} from "@/components/support-hours";
 
 type Ticket={id:string;requester_id:string;subject:string;status:string;created_at:string};
 type Message={id:string;sender_id:string;body:string;created_at:string};
@@ -122,6 +123,7 @@ export function SupportChat({userId,mode,compact=false,visible=true,onMinimize}:
    <div className="flex min-w-0 items-center gap-3"><div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-current/25 bg-white/10"><Headset className="h-6 w-6"/></div><div><h2 className="text-lg font-semibold">{mode==="dev"?"Central de mensagens":"Suporte LabProt"}</h2><p className="text-xs opacity-90">{mode==="dev"?"Converse com os usuários do sistema":"Converse diretamente com o suporte técnico"}</p></div></div>
    {compact?<Button type="button" variant="ghost" size="icon" className="shrink-0 text-primary-foreground hover:bg-white/20 hover:text-primary-foreground" aria-label="Minimizar suporte" onClick={onMinimize}><Minus className="h-5 w-5"/></Button>:<div className="flex items-center gap-2 text-xs"><LockKeyhole className="h-4 w-4"/>Conversa privada</div>}
   </div>
+  {mode==="requester"&&<SupportHours/>}
   <div className={compact?"flex min-h-0 flex-1 flex-col":"grid min-h-[480px] md:grid-cols-[minmax(230px,1fr)_2fr]"}>
    <aside className={(mobileChat?(compact?"hidden":"hidden md:flex"):"flex")+" min-w-0 flex-col bg-card "+(compact?"min-h-0 flex-1":"border-r")}>
     <div className="space-y-3 border-b p-3"><div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Conversas</h3>{mode==="requester"&&<Button type="button" size="sm" variant="outline" onClick={start} disabled={busy||!ready}><Plus className="h-4 w-4"/>Conversar</Button>}</div><div className="relative"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground"/><Input aria-label="Buscar conversa" className="pl-9" placeholder="Buscar conversa" value={search} onChange={e=>setSearch(e.target.value)}/></div><div className="flex flex-wrap gap-1">{(["all","open","closed"] as const).map(s=><Button key={s} type="button" size="sm" variant={status===s?"secondary":"ghost"} aria-pressed={status===s} onClick={()=>setStatus(s)}>{s==="all"?"Todas":s==="open"?"Abertas":"Encerradas"}</Button>)}</div></div>
