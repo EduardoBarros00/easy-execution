@@ -8,7 +8,7 @@ type Portal="employee"|"admin"|"dev";
 type Reply={answer:string;target:string|null;label:string|null;mode:"guide"|"ai"};
 type Message={role:"user";text:string}|{role:"assistant";reply:Reply};
 const suggestions:Record<Portal,string[]>={
- employee:["Como registrar um atendimento?","Como acompanhar meus atendimentos?","Como corrigir um registro?"],
+ employee:["Como registrar um atendimento?","Como atualizar a produção?","Como registrar uma entrega?"],
  admin:["Como cadastrar um paciente?","Como criar uma OS?","Como usar os relatórios?"],
  dev:["Como usar o simulador?","Como consultar a auditoria?","Como funciona o diagnóstico?"]
 };

@@ -1,5 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery,useQueryClient } from "@tanstack/react-query";
+import {useState} from "react";
+import {Button} from "@/components/ui/button";
+import {toast} from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
@@ -29,6 +32,9 @@ type OS = {
 };
 
 function Financeiro() {
+ const qc=useQueryClient();const [saving,setSaving]=useState<string|null>(null);
+ async function changePayment(id:string,paid:boolean){if(saving||!window.confirm(paid?"Confirmar recebimento deste lançamento?":"Reabrir este lançamento como pendente?"))return;setSaving(id);try{const {data,error}=await supabase.from("finance_entries").update({status:paid?"paid":"pending",paid_at:paid?new Date().toISOString().slice(0,10):null}).eq("id",id).eq("kind","income").select("id").maybeSingle();if(error||!data)throw Error("Não foi possível alterar o pagamento.");toast.success(paid?"Recebimento confirmado.":"Lançamento reaberto.");void qc.invalidateQueries({queryKey:["finance_entries"]});}catch{toast.error("Não foi possível atualizar o pagamento.");}finally{setSaving(null);}}
+
   const { data: entries = [] } = useQuery({
     queryKey: ["finance_entries"],
     queryFn: async () => {
@@ -239,7 +245,7 @@ function Financeiro() {
       </div>
 
       <Card>
-        <CardHeader><CardTitle>Lançamentos Recentes</CardTitle></CardHeader>
+        <CardHeader><CardTitle>Lançamentos Recentes</CardTitle><p className="text-sm text-muted-foreground">Nas ordens vinculadas aos atendimentos dos funcionários, a entrega é operacional; confirme o recebimento financeiro separadamente.</p></CardHeader>
         <CardContent>
           {entries.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nenhum lançamento registrado.</p>
@@ -251,7 +257,7 @@ function Financeiro() {
                   <TableHead>Descrição</TableHead>
                   <TableHead>Tipo</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Valor</TableHead>
+                  <TableHead className="text-right">Valor</TableHead><TableHead>Ação administrativa</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -265,7 +271,7 @@ function Financeiro() {
                       </Badge>
                     </TableCell>
                     <TableCell>{e.status}</TableCell>
-                    <TableCell className="text-right font-medium">{brl(Number(e.amount))}</TableCell>
+                    <TableCell className="text-right font-medium">{brl(Number(e.amount))}</TableCell><TableCell>{e.kind==="income"&&<Button size="sm" variant="outline" disabled={saving!==null} onClick={()=>void changePayment(e.id,e.status!=="paid")}>{e.status==="paid"?"Reabrir":"Confirmar recebimento"}</Button>}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
